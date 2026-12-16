@@ -1,91 +1,73 @@
 <?xml version="1.0" encoding="utf-8" standalone="yes"?>
 <rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom">
-  <channel>
-    <title>Jeff Kulas</title>
-    <link>https://jeffkulas.com/</link>
-    <description>Recent content on Jeff Kulas</description>
-    <generator>Hugo -- gohugo.io</generator>
-    <language>en-us</language>
-    <lastBuildDate>Sat, 25 Jan 2025 15:52:26 -0800</lastBuildDate><atom:link href="https://jeffkulas.com/index.xml" rel="self" type="application/rss+xml" />
-    <item>
-      <title>AI Powered Business Software Appliance</title>
-      <link>https://jeffkulas.com/posts/sofware-appliance/</link>
-      <pubDate>Sat, 25 Jan 2025 15:52:26 -0800</pubDate>
-      
-      <guid>https://jeffkulas.com/posts/sofware-appliance/</guid>
-      <description>As LLMs get more useful for software creation and maintenance we could reach a point where companies only buy AI appliances that create and maintain software and data for the company. These appliances would build software that serves the business needs and make changes to the software as the business needs change over time.
-Imagine running a business that does plumbing and you need software for your operations: accounting (all companies need this), scheduling, human resources functions (heh, assuming you employ people vs buying robots).</description>
-    </item>
-    
-    <item>
-      <title>General LLM Usefulness</title>
-      <link>https://jeffkulas.com/posts/large-language-model/</link>
-      <pubDate>Sun, 03 Sep 2023 19:09:34 -0700</pubDate>
-      
-      <guid>https://jeffkulas.com/posts/large-language-model/</guid>
-      <description>Large language models (LLMs) such as ChatGPT are very popular right now and can be used by people for many tasks. One can use their chat interfaces to get responses to all sorts of requests. They’re not always correct but correct enough to be useful.
-After trying out LLMs and reading about them I came to the realization that they’re already broadly useful and could have a broad and deep impact on our economy and civilization because of the way they work and the way people work.</description>
-    </item>
-    
-    <item>
-      <title>Industry Balance Nature Humanity</title>
-      <link>https://jeffkulas.com/posts/industry-balance-nature-humanity/</link>
-      <pubDate>Mon, 16 Jan 2023 16:17:17 -0800</pubDate>
-      
-      <guid>https://jeffkulas.com/posts/industry-balance-nature-humanity/</guid>
-      <description>Semi-checked-capitalistic industry has made life better for millions of people who have been raised out of poverty and enjoy a more comfortable, easier life. Yet, some people still don’t have adequate food, housing or security. The saying capitalism raises all boats is simply not correct. Simultaneously, some industries have ravaged the environment, poisoning the air, water and land and some directly poison people.
-We eat food that really isn’t that good for us.</description>
-    </item>
-    
-    <item>
-      <title>Passion</title>
-      <link>https://jeffkulas.com/posts/passion/</link>
-      <pubDate>Sun, 09 Aug 2020 23:41:11 -0700</pubDate>
-      
-      <guid>https://jeffkulas.com/posts/passion/</guid>
-      <description>I’ve got a passion. It&amp;rsquo;s called peace.
-I believe that increasing global computation capacity is a good thing. Computation can be used to simulate and model reality in order to try to predict outcomes given sets of choices available and conditions that may or may not be under our control.
-If we propose something we can model it and see what happens in a variety of configurations and conditions. Does it have the desired outcome?</description>
-    </item>
-    
-    <item>
-      <title>Automated Knowledge Gain</title>
-      <link>https://jeffkulas.com/posts/automated-knowledge-gain/</link>
-      <pubDate>Sun, 01 Sep 2019 08:44:44 -0700</pubDate>
-      
-      <guid>https://jeffkulas.com/posts/automated-knowledge-gain/</guid>
-      <description>Do we need artificial general intelligence in order to automate knowledge gain? I&amp;rsquo;m not sure we do. If we can automate knowledge gain at a reasonable cost we can discover new materials, new parts, new processes, new designs and new methods. We can also learn about existing systems like the biology that makes us well.. us.
-If we simulate reality inside of a computer we can try many, many combinations of ways of affecting that model in a computer and then if something looks promising we can try to produce that thing in the physical world and see how it works there versus in a simulation.</description>
-    </item>
-    
-    <item>
-      <title>Agency &amp; Scarcity</title>
-      <link>https://jeffkulas.com/posts/agency-and-scarcity/</link>
-      <pubDate>Sun, 24 Jun 2018 10:34:27 -0700</pubDate>
-      
-      <guid>https://jeffkulas.com/posts/agency-and-scarcity/</guid>
-      <description>While on a nice week long vacation with my family I had the opportunity to think a little more than I often can. My normal fleeting thoughts of our human condition bounced around as I considered automation and the rate of technological change due to exponential knowledge gain. Heathcare systems and guaranteed income are often part of this jumble of thoughts. I seemed to meander into the human aspect this time.</description>
-    </item>
-    
-    <item>
-      <title>About</title>
-      <link>https://jeffkulas.com/about/</link>
-      <pubDate>Sat, 02 Jun 2018 22:21:24 -0700</pubDate>
-      
-      <guid>https://jeffkulas.com/about/</guid>
-      <description>I have a few interests to keep me busy:
- family computing gardening video games drawing painting robots health food  </description>
-    </item>
-    
-    <item>
-      <title>Hello Hugo</title>
-      <link>https://jeffkulas.com/posts/hello-hugo/</link>
-      <pubDate>Sat, 02 Jun 2018 21:24:31 -0700</pubDate>
-      
-      <guid>https://jeffkulas.com/posts/hello-hugo/</guid>
-      <description>It was time for a site refresh&amp;hellip;  jeffkulas.com was way out of date .. my last post was from 2012! my site did not support TLS octopress was kind of weird to me since I&amp;rsquo;m not familiar with ruby  I decided to switch over to github pages and looked for a static site generator to replace octopress and I found Hugo.
-First Impression  hugo is fast live reload is really nice and just works adding and customizing themes is easy playing around with a theme is nice as it helps me understand some of hugo&amp;rsquo;s concepts  So far so good.</description>
-    </item>
-    
-  </channel>
+	<channel>
+		<title>Jeff Kulas</title>
+		<link>https://jeffkulas.com/</link>
+		<description>Recent content on Jeff Kulas</description>
+		<generator>Hugo</generator>
+		<language>en-us</language>
+		
+		
+		
+		
+			<lastBuildDate>Sat, 25 Jan 2025 15:52:26 -0800</lastBuildDate>
+		
+			<atom:link href="https://jeffkulas.com/index.xml" rel="self" type="application/rss+xml" />
+			<item>
+				<title>AI Powered Business Software Appliance</title>
+				<link>https://jeffkulas.com/posts/sofware-appliance/</link>
+				<pubDate>Sat, 25 Jan 2025 15:52:26 -0800</pubDate>
+				<guid>https://jeffkulas.com/posts/sofware-appliance/</guid>
+				<description>&lt;p&gt;As LLMs get more useful for software creation and maintenance we could reach a point where companies&#xA;only buy AI appliances that create and maintain software and data for the company.&#xA;These appliances would build software that serves the business needs and make changes to the software&#xA;as the business needs change over time.&lt;/p&gt;&#xA;&lt;p&gt;Imagine running a business that does plumbing and you need software for your operations:&#xA;accounting (all companies need this), scheduling, human resources functions (heh, assuming you employ people vs buying robots).&#xA;What if one could buy a software appliance where one described their business to and it created all the software they needed,&#xA;migrated data off of old systems and managed itself (e.g. ordered replacement hardware as it wore out)?&lt;/p&gt;</description>
+			</item>
+			<item>
+				<title>General LLM Usefulness</title>
+				<link>https://jeffkulas.com/posts/large-language-model/</link>
+				<pubDate>Sun, 03 Sep 2023 19:09:34 -0700</pubDate>
+				<guid>https://jeffkulas.com/posts/large-language-model/</guid>
+				<description>&lt;p&gt;Large language models (LLMs) such as ChatGPT are very popular right now and can be used by people for many tasks. One can use their chat interfaces to get responses to all sorts of requests. They’re not always correct but correct enough to be useful.&lt;/p&gt;&#xA;&lt;p&gt;After trying out LLMs and reading about them I came to the realization that they’re already broadly useful and could have a broad and deep impact on our economy and civilization because of the way they work and the way people work. This is my attempt to explain my reasoning behind this realization and claim that LLMs will have a broad impact on our economy and civilization.&lt;/p&gt;</description>
+			</item>
+			<item>
+				<title>Industry Balance Nature Humanity</title>
+				<link>https://jeffkulas.com/posts/industry-balance-nature-humanity/</link>
+				<pubDate>Mon, 16 Jan 2023 16:17:17 -0800</pubDate>
+				<guid>https://jeffkulas.com/posts/industry-balance-nature-humanity/</guid>
+				<description>&lt;p&gt;Semi-checked-capitalistic industry has made life better for millions of people who have been raised out of poverty and enjoy a more comfortable, easier life. Yet, some people still don’t have adequate food,  housing or security. The saying capitalism raises all boats is simply not correct. Simultaneously, some industries have ravaged the environment, poisoning the air, water and land and some directly poison people.&lt;/p&gt;&#xA;&lt;p&gt;We eat food that really isn’t that good for us. It is high in calories but low in nutrients. There’s sugar in everything. Chocolate was recently found to have heavy metals from multiple manufacturers. Fish eat little bits of plastic and then we eat the fish so we have little bits of plastic in us. Do we have to send our food into labs before we eat it?&lt;/p&gt;</description>
+			</item>
+			<item>
+				<title>Passion</title>
+				<link>https://jeffkulas.com/posts/passion/</link>
+				<pubDate>Sun, 09 Aug 2020 23:41:11 -0700</pubDate>
+				<guid>https://jeffkulas.com/posts/passion/</guid>
+				<description>&lt;p&gt;I’ve got a passion. It&amp;rsquo;s called peace.&lt;/p&gt;&#xA;&lt;p&gt;I believe that increasing global computation capacity is a good thing. Computation can be used to simulate and model reality in order to try to predict outcomes given sets of choices available and conditions that may or may not be under our control.&lt;/p&gt;&#xA;&lt;p&gt;If we propose something we can model it and see what happens in a variety of configurations and conditions. Does it have the desired outcome? Does it have desirable or undesirable side effects? We can experiment before taking action in the physical world.&lt;/p&gt;</description>
+			</item>
+			<item>
+				<title>Automated Knowledge Gain</title>
+				<link>https://jeffkulas.com/posts/automated-knowledge-gain/</link>
+				<pubDate>Sun, 01 Sep 2019 08:44:44 -0700</pubDate>
+				<guid>https://jeffkulas.com/posts/automated-knowledge-gain/</guid>
+				<description>&lt;p&gt;Do we need artificial general intelligence in order to automate knowledge gain? I&amp;rsquo;m not sure we do. If we can automate knowledge gain at a reasonable cost we can discover new materials, new parts, new processes, new designs and new methods. We can also learn about existing systems like the biology that makes us well.. us.&lt;/p&gt;&#xA;&lt;p&gt;If we simulate reality inside of a computer we can try many, many combinations of ways of affecting that model in a computer and then if something looks promising we can try to produce that thing in the physical world and see how it works there versus in a simulation. Trying that out in the physical world let&amp;rsquo;s us use the experience to test the thing we wanted to make, the method and cost of producing the thing and the model we used to describe reality, so we have feedback loops along the way and we can fine tune those models and processes once we&amp;rsquo;ve established a proof of concept. This is really nothing new, but we can have computers do more of the drudgery of our massive trial and error approach to making new things.&lt;/p&gt;</description>
+			</item>
+			<item>
+				<title>Agency &amp; Scarcity</title>
+				<link>https://jeffkulas.com/posts/agency-and-scarcity/</link>
+				<pubDate>Sun, 24 Jun 2018 10:34:27 -0700</pubDate>
+				<guid>https://jeffkulas.com/posts/agency-and-scarcity/</guid>
+				<description>&lt;p&gt;While on a nice week long vacation with my family I had the opportunity to think a little more than I often can. My normal fleeting thoughts of our human condition bounced&#xA;around as I considered automation and the rate of technological change due to exponential knowledge gain. Heathcare systems and guaranteed income are often part of this jumble of thoughts.&#xA;I seemed to meander into the human aspect this time.&lt;/p&gt;</description>
+			</item>
+			<item>
+				<title>About</title>
+				<link>https://jeffkulas.com/about/</link>
+				<pubDate>Sat, 02 Jun 2018 22:21:24 -0700</pubDate>
+				<guid>https://jeffkulas.com/about/</guid>
+				<description>&lt;p&gt;I have a few interests to keep me busy:&lt;/p&gt;&#xA;&lt;ul&gt;&#xA;&lt;li&gt;family&lt;/li&gt;&#xA;&lt;li&gt;computing&lt;/li&gt;&#xA;&lt;li&gt;gardening&lt;/li&gt;&#xA;&lt;li&gt;video games&lt;/li&gt;&#xA;&lt;li&gt;drawing&lt;/li&gt;&#xA;&lt;li&gt;painting&lt;/li&gt;&#xA;&lt;li&gt;robots&lt;/li&gt;&#xA;&lt;li&gt;health&lt;/li&gt;&#xA;&lt;li&gt;food&lt;/li&gt;&#xA;&lt;/ul&gt;</description>
+			</item>
+			<item>
+				<title>Hello Hugo</title>
+				<link>https://jeffkulas.com/posts/hello-hugo/</link>
+				<pubDate>Sat, 02 Jun 2018 21:24:31 -0700</pubDate>
+				<guid>https://jeffkulas.com/posts/hello-hugo/</guid>
+				<description>&lt;h2 id=&#34;it-was-time-for-a-site-refresh&#34;&gt;It was time for a site refresh&amp;hellip;&lt;/h2&gt;&#xA;&lt;ul&gt;&#xA;&lt;li&gt;jeffkulas.com was way out of date .. my last post was from 2012!&lt;/li&gt;&#xA;&lt;li&gt;my site did not support TLS&lt;/li&gt;&#xA;&lt;li&gt;octopress was kind of weird to me since I&amp;rsquo;m not familiar with ruby&lt;/li&gt;&#xA;&lt;/ul&gt;&#xA;&lt;p&gt;I decided to switch over to github pages and looked for a static site generator to replace octopress and I found &lt;a href=&#34;https://gohugo.io&#34;&gt;Hugo&lt;/a&gt;.&lt;/p&gt;&#xA;&lt;h2 id=&#34;first-impression&#34;&gt;First Impression&lt;/h2&gt;&#xA;&lt;ul&gt;&#xA;&lt;li&gt;hugo is fast&lt;/li&gt;&#xA;&lt;li&gt;live reload is really nice and just works&lt;/li&gt;&#xA;&lt;li&gt;adding and customizing themes is easy&lt;/li&gt;&#xA;&lt;li&gt;playing around with a theme is nice as it helps me understand some of hugo&amp;rsquo;s concepts&lt;/li&gt;&#xA;&lt;/ul&gt;&#xA;&lt;p&gt;So far so good. I&amp;rsquo;ll probably tweak some more and play around, but I really like what I see.&lt;/p&gt;</description>
+			</item>
+	</channel>
 </rss>
