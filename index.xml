@@ -10,9 +10,16 @@
 		
 		
 		
-			<lastBuildDate>Sat, 25 Jan 2025 15:52:26 -0800</lastBuildDate>
+			<lastBuildDate>Wed, 16 Dec 2026 00:07:25 -0500</lastBuildDate>
 		
 			<atom:link href="https://jeffkulas.com/index.xml" rel="self" type="application/rss+xml" />
+			<item>
+				<title>2026 Organic Growth</title>
+				<link>https://jeffkulas.com/posts/2026-growth/</link>
+				<pubDate>Wed, 16 Dec 2026 00:07:25 -0500</pubDate>
+				<guid>https://jeffkulas.com/posts/2026-growth/</guid>
+				<description>&lt;p&gt;2026 was a great year of growth for me. I learned a lot through experience and failures. I was able to explore and do more experimentally in one year than I probably have over most of my life thanks to AI doing most of the fast reading and writing. I mostly used Claude Code in the terminal but I also used Gemini quite a bit via its web chat interface. I’ve lost count of the numerous models I’ve interacted with.&lt;/p&gt;</description>
+			</item>
 			<item>
 				<title>AI Powered Business Software Appliance</title>
 				<link>https://jeffkulas.com/posts/sofware-appliance/</link>
