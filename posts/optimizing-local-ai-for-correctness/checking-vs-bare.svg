@@ -1,0 +1,74 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 680 342" role="img" aria-labelledby="checkingvsbaret checkingvsbared" class="viz" font-family="system-ui,-apple-system,Segoe UI,Roboto,sans-serif">
+<title id="checkingvsbaret">Outcomes per harness design</title><desc id="checkingvsbared">Plain loop 50 of 50 right. Result claims 45 right, 5 rejected by its own check. Repair 46 right, 2 rejected, 2 timed out. Independent 41, 7, 2. Contract 38 right, 7 rejected, 2 wrong reported done, 3 timed out.</desc>
+<style>
+.viz{--surface:#fbfbf9;--text:#1f2328;--muted:#5f6670;--grid:#e2e4e8;--axis:#b8bcc3;
+ --s1:#257de0;--s2:#f47230;--s3:#00b894;--s4:#f2a600;--none:#eceef1;
+ --q0:#cce3fd;--q1:#9dc8f7;--q2:#6aabf1;--q3:#338ced;--q4:#2370cd;--q5:#1757ac;--q6:#0e3d7e;--qd:#1f2328;--ql:#ffffff}
+@media (prefers-color-scheme: dark){.viz{--surface:#15171a;--text:#e3e5e8;--muted:#9aa3ad;--grid:#2b2f35;--axis:#4a5058;
+ --s1:#338ced;--s2:#e76624;--s3:#00a888;--s4:#d28e05;--none:#23262b;
+ --q0:#0e3d7e;--q1:#1757ac;--q2:#2370cd;--q3:#338ced;--q4:#6aabf1;--q5:#9dc8f7;--q6:#cce3fd;--qd:#ffffff;--ql:#15171a}}
+.viz .bg{fill:var(--surface)} .viz .grid{stroke:var(--grid);stroke-width:1} .viz .axis{stroke:var(--axis);stroke-width:1}
+.viz .tick{fill:var(--muted);font-size:12px} .viz .lab{fill:var(--text);font-size:13px} .viz .val{fill:var(--muted);font-size:12px}
+.viz .ttl{fill:var(--text);font-size:16px;font-weight:600} .viz .sub{fill:var(--muted);font-size:12.5px}
+.viz .s1{fill:var(--s1)} .viz .s2{fill:var(--s2)} .viz .s3{fill:var(--s3)} .viz .s4{fill:var(--s4)}
+.viz .l1{stroke:var(--s1)} .viz .l2{stroke:var(--s2)} .viz .l3{stroke:var(--s3)}
+.viz .line{fill:none;stroke-width:2} .viz .ring{stroke:var(--surface);stroke-width:2}
+.viz .hit{fill:transparent} .viz g.h:hover .mark{opacity:.8}
+.viz .ref{stroke:var(--muted);stroke-width:1;stroke-dasharray:4 3}
+</style>
+<rect class="bg" width="680" height="342"/>
+<text class="ttl" x="16" y="24">Checking the model&#x27;s work didn&#x27;t beat the plain loop</text>
+<text class="sub" x="16" y="43">Inkling 2 Mini · 25 tasks × 2 runs · outcomes of 50</text>
+<rect class="s1" x="16" y="56" width="12" height="12" rx="2"/><text class="tick" x="33" y="66">Right outcome</text>
+<rect class="s2" x="140.8" y="56" width="12" height="12" rx="2"/><text class="tick" x="157.8" y="66">Right work, rejected by its check</text>
+<rect class="s3" x="397.59999999999997" y="56" width="12" height="12" rx="2"/><text class="tick" x="414.59999999999997" y="66">Wrong, reported done</text>
+<rect class="s4" x="568.5999999999999" y="56" width="12" height="12" rx="2"/><text class="tick" x="585.5999999999999" y="66">Timed out</text>
+<text class="lab" x="16" y="95">Plain loop (bare)</text>
+<text class="val" x="16" y="110">no checking</text>
+<g class="h"><title>Plain loop (bare): Right outcome 50 (of 50)</title>
+<path class="mark s1" d="M266.0,82.0 h386.0 q4,0 4,4 v22.0 q0,4 -4,4 h-386.0 z"/>
+<text x="461.0" y="101.0" text-anchor="middle" font-size="12" fill="#ffffff">50</text>
+<rect class="hit" x="266" y="82" width="390" height="30"/></g>
+<text class="lab" x="16" y="139">Result claims</text>
+<text class="val" x="16" y="154">model states checks, harness runs them</text>
+<g class="h"><title>Result claims: Right outcome 45, Right work, rejected by its check 5 (of 50)</title>
+<rect class="mark s1" x="266.0" y="126.0" width="349.0" height="30"/>
+<text x="440.5" y="145.0" text-anchor="middle" font-size="12" fill="#ffffff">45</text>
+<path class="mark s2" d="M617.0,126.0 h35.0 q4,0 4,4 v22.0 q0,4 -4,4 h-35.0 z"/>
+<text x="636.5" y="145.0" text-anchor="middle" font-size="12" fill="#1f2328">5</text>
+<rect class="hit" x="266" y="126" width="390" height="30"/></g>
+<text class="lab" x="16" y="183">Repair</text>
+<text class="val" x="16" y="198">result claims + fresh restart on refusal</text>
+<g class="h"><title>Repair: Right outcome 46, Right work, rejected by its check 2, Timed out 2 (of 50)</title>
+<rect class="mark s1" x="266.0" y="170.0" width="356.8" height="30"/>
+<text x="444.4" y="189.0" text-anchor="middle" font-size="12" fill="#ffffff">46</text>
+<rect class="mark s2" x="624.8" y="170.0" width="13.6" height="30"/>
+<path class="mark s4" d="M640.4,170.0 h11.6 q4,0 4,4 v22.0 q0,4 -4,4 h-11.6 z"/>
+<rect class="hit" x="266" y="170" width="390" height="30"/></g>
+<text class="lab" x="16" y="227">Independent</text>
+<text class="val" x="16" y="242">a second attempt cross-checks the first</text>
+<g class="h"><title>Independent: Right outcome 41, Right work, rejected by its check 7, Timed out 2 (of 50)</title>
+<rect class="mark s1" x="266.0" y="214.0" width="317.8" height="30"/>
+<text x="424.9" y="233.0" text-anchor="middle" font-size="12" fill="#ffffff">41</text>
+<rect class="mark s2" x="585.8" y="214.0" width="52.6" height="30"/>
+<text x="612.1" y="233.0" text-anchor="middle" font-size="12" fill="#1f2328">7</text>
+<path class="mark s4" d="M640.4,214.0 h11.6 q4,0 4,4 v22.0 q0,4 -4,4 h-11.6 z"/>
+<rect class="hit" x="266" y="214" width="390" height="30"/></g>
+<text class="lab" x="16" y="271">Contract</text>
+<text class="val" x="16" y="286">checks written before the work</text>
+<g class="h"><title>Contract: Right outcome 38, Right work, rejected by its check 7, Wrong, reported done 2, Timed out 3 (of 50)</title>
+<rect class="mark s1" x="266.0" y="258.0" width="294.4" height="30"/>
+<text x="413.2" y="277.0" text-anchor="middle" font-size="12" fill="#ffffff">38</text>
+<rect class="mark s2" x="562.4" y="258.0" width="52.6" height="30"/>
+<text x="588.7" y="277.0" text-anchor="middle" font-size="12" fill="#1f2328">7</text>
+<rect class="mark s3" x="617.0" y="258.0" width="13.6" height="30"/>
+<path class="mark s4" d="M632.6,258.0 h19.4 q4,0 4,4 v22.0 q0,4 -4,4 h-19.4 z"/>
+<text x="644.3" y="277.0" text-anchor="middle" font-size="12" fill="#1f2328">3</text>
+<rect class="hit" x="266" y="258" width="390" height="30"/></g>
+<text class="tick" x="266.0" y="306" text-anchor="middle">0</text>
+<text class="tick" x="344.0" y="306" text-anchor="middle">10</text>
+<text class="tick" x="422.0" y="306" text-anchor="middle">20</text>
+<text class="tick" x="500.0" y="306" text-anchor="middle">30</text>
+<text class="tick" x="578.0" y="306" text-anchor="middle">40</text>
+<text class="tick" x="656.0" y="306" text-anchor="middle">50</text>
+</svg>

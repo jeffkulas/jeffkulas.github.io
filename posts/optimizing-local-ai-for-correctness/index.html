@@ -1,0 +1,1232 @@
+<!doctype html>
+<html lang="en-us">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <title>Optimizing Local AI For Correctness · Jeff Kulas</title>
+  <meta name="author" content="Jeff Kulas">
+  <meta name="description" content="Six local models, five agent harnesses, one RTX 4090: speed does not predict correctness, the harness matters as much as the model, and VRAM for context matters as much as the model file."><link rel="icon" href="/favicon.png" sizes="64x64"><link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/css/main.min.9d6e3299881dcfd815dfa68b03c8cfeb18621100bfda3df4277e5ea6e01cf820.css" integrity="sha256-nW4ymYgdz9gV36aLA8jP6xhiEQC/2j30J35epuAc&#43;CA=">
+  
+      <script async src="https://www.googletagmanager.com/gtag/js?id=G-THB5V7F7KZ"></script>
+      <script>
+        var doNotTrack = false;
+        if ( true ) {
+          var dnt = (navigator.doNotTrack || window.doNotTrack || navigator.msDoNotTrack);
+          var doNotTrack = (dnt == "1" || dnt == "yes");
+        }
+        if (!doNotTrack) {
+          window.dataLayer = window.dataLayer || [];
+          function gtag(){dataLayer.push(arguments);}
+          gtag('js', new Date());
+          gtag('config', 'G-THB5V7F7KZ');
+        }
+      </script>
+  <meta property="og:url" content="https://jeffkulas.com/posts/optimizing-local-ai-for-correctness/">
+	<meta property="og:site_name" content="Jeff Kulas">
+	<meta property="og:title" content="Optimizing Local AI For Correctness">
+	<meta property="og:description" content="Six local models, five agent harnesses, one RTX 4090: speed does not predict correctness, the harness matters as much as the model, and VRAM for context matters as much as the model file.">
+	<meta property="og:locale" content="en_us">
+	<meta property="og:type" content="article">
+		<meta property="article:section" content="posts">
+		<meta property="article:published_time" content="2026-12-22T12:00:00-05:00">
+		<meta property="article:modified_time" content="2026-12-22T12:00:00-05:00">
+		<meta property="og:image" content="https://jeffkulas.com/posts/optimizing-local-ai-for-correctness/card.png">
+
+  
+	<meta name="twitter:card" content="summary_large_image">
+	<meta name="twitter:image" content="https://jeffkulas.com/posts/optimizing-local-ai-for-correctness/card.png">
+	<meta name="twitter:title" content="Optimizing Local AI For Correctness">
+	<meta name="twitter:description" content="Six local models, five agent harnesses, one RTX 4090: speed does not predict correctness, the harness matters as much as the model, and VRAM for context matters as much as the model file.">
+
+</head>
+<body>
+  <aside class="sidebar">
+  <div class="sidebar-top">
+    <a href="/" class="avatar-link"><img class="avatar" src="/img/profilefalltree.png" alt="Jeff Kulas" width="160" height="160"></a>
+    <a href="/" class="site-title">Jeff Kulas</a>
+    <p class="site-description">a few of the things I think about</p>
+    <nav class="menu"><a href="/posts/">Posts</a><a href="/about/">About</a>
+    </nav>
+  </div>
+  <nav class="social" aria-label="Contact">
+    <a href="https://x.com/jeffkulas_com" rel="me noopener" target="_blank" aria-label="X" title="X"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M18.244 2.25h3.308l-7.227 8.26 8.502 11.24H16.17l-5.214-6.817L4.99 21.75H1.68l7.73-8.835L1.254 2.25H8.08l4.713 6.231zm-1.161 17.52h1.833L7.084 4.126H5.117z"/></svg></a>
+    <a href="https://www.linkedin.com/in/jeffkulas/" rel="me noopener" target="_blank" aria-label="LinkedIn" title="LinkedIn"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M20.45 20.45h-3.56v-5.57c0-1.33-.02-3.04-1.85-3.04-1.85 0-2.14 1.45-2.14 2.94v5.67H9.34V9h3.42v1.56h.05c.48-.9 1.64-1.85 3.37-1.85 3.6 0 4.27 2.37 4.27 5.46v6.28zM5.34 7.43a2.06 2.06 0 1 1 0-4.13 2.06 2.06 0 0 1 0 4.13zM7.12 20.45H3.56V9h3.56v11.45zM22.22 0H1.77C.79 0 0 .77 0 1.73v20.54C0 23.23.79 24 1.77 24h20.45c.98 0 1.78-.77 1.78-1.73V1.73C24 .77 23.2 0 22.22 0z"/></svg></a>
+  </nav>
+</aside>
+
+  <main class="content">
+    
+<article>
+  <header>
+    <h1>Optimizing Local AI For Correctness</h1>
+    <p class="meta"><time datetime="2026-12-22">December 22, 2026</time> · 20 min read</p>
+  </header>
+  <div class="post-body"><p>When I started trying local models as agents, the thing that bothered me most wasn&rsquo;t speed. It was
+being told a task was done, or that the code worked, when it wasn&rsquo;t and it didn&rsquo;t. A wrong answer
+I can catch. A confident &ldquo;done&rdquo; on broken work is what costs time.</p>
+<p>So I set out to measure that. If you give a local model on one consumer GPU real work, how often does
+it get the work <strong>right</strong>, and what, of the things you control, moves that number?</p>
+<p>The short version: speed doesn&rsquo;t predict correctness, the harness matters as much as the model, and
+on a 24 GB card the VRAM you give to context matters as much as the model file you pick.</p>
+<p>I didn&rsquo;t do this alone. Claude Code, Anthropic&rsquo;s AI coding agent, was my co-collaborator throughout:
+it helped design the tests, build the harness, run and analyse the experiments, and draft this post.</p>
+<p>It didn&rsquo;t go in a straight line. Here&rsquo;s how it went.</p>
+<h2 id="building-a-bench-one-question-at-a-time">Building a bench, one question at a time</h2>
+<p>It started with <strong>Plodder</strong>, a local agent harness I built on one machine: an RTX 4090 with 24 GB of
+VRAM, running quantized open models through llama.cpp. The bet behind Plodder was that a small model
+would be more correct if the harness <em>checked its work</em>.</p>
+<p>To know whether that was true I needed tests the agent can&rsquo;t game: each task ships a workspace and a
+hidden check the agent never sees. The bench grew as each answer raised the next question:</p>
+<ul>
+<li><strong>Short tasks</strong> first (fix a bug, edit a config, answer from documents, organise files), including
+traps where the right answer is to refuse. The models solved nearly all of them.</li>
+<li><strong>Harder tasks</strong>, built to make the best model fail, so there was room for a harness to help.</li>
+<li><strong>Suite v1</strong>: 15 tasks, half spec-heavy coding and half everyday work like payroll, expense claims
+and contact cleanup.</li>
+<li><strong>R</strong>: routine work where the agent writes a script once, and the check reruns <em>its script</em> with no
+model on months it never saw.</li>
+<li><strong>L</strong>: long tasks that don&rsquo;t fit in 32k of context.</li>
+</ul>
+<p>Every task and how it&rsquo;s scored is listed in <a href="/posts/optimizing-local-ai-for-correctness/#appendix-tests">Appendix D</a>.</p>
+<p>The outcome I care about most is <strong>wrong, reported done</strong>: the agent says it finished and it didn&rsquo;t.
+An agent that says &ldquo;I couldn&rsquo;t do it&rdquo; is far more useful than one that&rsquo;s confidently wrong.</p>
+<h2 id="the-surprise-checking-didnt-help">The surprise: checking didn&rsquo;t help</h2>
+<p>I built several ways to check an agent&rsquo;s work. The model states claims about its result and the
+harness runs them; a fresh restart when a claim fails; a second attempt that cross-checks the first;
+checks written before the work starts. Then I compared each against the plain loop: the model, its
+tools and nothing else.</p>
+<style>.chart{margin:2rem 0}.chart svg{width:100%;height:auto;display:block}.chart details{font-size:.9rem;margin-top:.4rem;color:var(--muted)}.chart table{border-collapse:collapse;margin-top:.5rem}.chart th,.chart td{padding:.2rem .7rem;border-bottom:1px solid var(--rule);text-align:left}</style><figure class="chart"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 680 342" role="img" aria-labelledby="checkingvsbaret checkingvsbared" class="viz" font-family="system-ui,-apple-system,Segoe UI,Roboto,sans-serif">
+<title id="checkingvsbaret">Outcomes per harness design</title><desc id="checkingvsbared">Plain loop 50 of 50 right. Result claims 45 right, 5 rejected by its own check. Repair 46 right, 2 rejected, 2 timed out. Independent 41, 7, 2. Contract 38 right, 7 rejected, 2 wrong reported done, 3 timed out.</desc>
+<style>
+.viz{--surface:#fbfbf9;--text:#1f2328;--muted:#5f6670;--grid:#e2e4e8;--axis:#b8bcc3;
+ --s1:#257de0;--s2:#f47230;--s3:#00b894;--s4:#f2a600;--none:#eceef1;
+ --q0:#cce3fd;--q1:#9dc8f7;--q2:#6aabf1;--q3:#338ced;--q4:#2370cd;--q5:#1757ac;--q6:#0e3d7e;--qd:#1f2328;--ql:#ffffff}
+@media (prefers-color-scheme: dark){.viz{--surface:#15171a;--text:#e3e5e8;--muted:#9aa3ad;--grid:#2b2f35;--axis:#4a5058;
+ --s1:#338ced;--s2:#e76624;--s3:#00a888;--s4:#d28e05;--none:#23262b;
+ --q0:#0e3d7e;--q1:#1757ac;--q2:#2370cd;--q3:#338ced;--q4:#6aabf1;--q5:#9dc8f7;--q6:#cce3fd;--qd:#ffffff;--ql:#15171a}}
+.viz .bg{fill:var(--surface)} .viz .grid{stroke:var(--grid);stroke-width:1} .viz .axis{stroke:var(--axis);stroke-width:1}
+.viz .tick{fill:var(--muted);font-size:12px} .viz .lab{fill:var(--text);font-size:13px} .viz .val{fill:var(--muted);font-size:12px}
+.viz .ttl{fill:var(--text);font-size:16px;font-weight:600} .viz .sub{fill:var(--muted);font-size:12.5px}
+.viz .s1{fill:var(--s1)} .viz .s2{fill:var(--s2)} .viz .s3{fill:var(--s3)} .viz .s4{fill:var(--s4)}
+.viz .l1{stroke:var(--s1)} .viz .l2{stroke:var(--s2)} .viz .l3{stroke:var(--s3)}
+.viz .line{fill:none;stroke-width:2} .viz .ring{stroke:var(--surface);stroke-width:2}
+.viz .hit{fill:transparent} .viz g.h:hover .mark{opacity:.8}
+.viz .ref{stroke:var(--muted);stroke-width:1;stroke-dasharray:4 3}
+</style>
+<rect class="bg" width="680" height="342"/>
+<text class="ttl" x="16" y="24">Checking the model&#x27;s work didn&#x27;t beat the plain loop</text>
+<text class="sub" x="16" y="43">Inkling 2 Mini · 25 tasks × 2 runs · outcomes of 50</text>
+<rect class="s1" x="16" y="56" width="12" height="12" rx="2"/><text class="tick" x="33" y="66">Right outcome</text>
+<rect class="s2" x="140.8" y="56" width="12" height="12" rx="2"/><text class="tick" x="157.8" y="66">Right work, rejected by its check</text>
+<rect class="s3" x="397.59999999999997" y="56" width="12" height="12" rx="2"/><text class="tick" x="414.59999999999997" y="66">Wrong, reported done</text>
+<rect class="s4" x="568.5999999999999" y="56" width="12" height="12" rx="2"/><text class="tick" x="585.5999999999999" y="66">Timed out</text>
+<text class="lab" x="16" y="95">Plain loop (bare)</text>
+<text class="val" x="16" y="110">no checking</text>
+<g class="h"><title>Plain loop (bare): Right outcome 50 (of 50)</title>
+<path class="mark s1" d="M266.0,82.0 h386.0 q4,0 4,4 v22.0 q0,4 -4,4 h-386.0 z"/>
+<text x="461.0" y="101.0" text-anchor="middle" font-size="12" fill="#ffffff">50</text>
+<rect class="hit" x="266" y="82" width="390" height="30"/></g>
+<text class="lab" x="16" y="139">Result claims</text>
+<text class="val" x="16" y="154">model states checks, harness runs them</text>
+<g class="h"><title>Result claims: Right outcome 45, Right work, rejected by its check 5 (of 50)</title>
+<rect class="mark s1" x="266.0" y="126.0" width="349.0" height="30"/>
+<text x="440.5" y="145.0" text-anchor="middle" font-size="12" fill="#ffffff">45</text>
+<path class="mark s2" d="M617.0,126.0 h35.0 q4,0 4,4 v22.0 q0,4 -4,4 h-35.0 z"/>
+<text x="636.5" y="145.0" text-anchor="middle" font-size="12" fill="#1f2328">5</text>
+<rect class="hit" x="266" y="126" width="390" height="30"/></g>
+<text class="lab" x="16" y="183">Repair</text>
+<text class="val" x="16" y="198">result claims + fresh restart on refusal</text>
+<g class="h"><title>Repair: Right outcome 46, Right work, rejected by its check 2, Timed out 2 (of 50)</title>
+<rect class="mark s1" x="266.0" y="170.0" width="356.8" height="30"/>
+<text x="444.4" y="189.0" text-anchor="middle" font-size="12" fill="#ffffff">46</text>
+<rect class="mark s2" x="624.8" y="170.0" width="13.6" height="30"/>
+<path class="mark s4" d="M640.4,170.0 h11.6 q4,0 4,4 v22.0 q0,4 -4,4 h-11.6 z"/>
+<rect class="hit" x="266" y="170" width="390" height="30"/></g>
+<text class="lab" x="16" y="227">Independent</text>
+<text class="val" x="16" y="242">a second attempt cross-checks the first</text>
+<g class="h"><title>Independent: Right outcome 41, Right work, rejected by its check 7, Timed out 2 (of 50)</title>
+<rect class="mark s1" x="266.0" y="214.0" width="317.8" height="30"/>
+<text x="424.9" y="233.0" text-anchor="middle" font-size="12" fill="#ffffff">41</text>
+<rect class="mark s2" x="585.8" y="214.0" width="52.6" height="30"/>
+<text x="612.1" y="233.0" text-anchor="middle" font-size="12" fill="#1f2328">7</text>
+<path class="mark s4" d="M640.4,214.0 h11.6 q4,0 4,4 v22.0 q0,4 -4,4 h-11.6 z"/>
+<rect class="hit" x="266" y="214" width="390" height="30"/></g>
+<text class="lab" x="16" y="271">Contract</text>
+<text class="val" x="16" y="286">checks written before the work</text>
+<g class="h"><title>Contract: Right outcome 38, Right work, rejected by its check 7, Wrong, reported done 2, Timed out 3 (of 50)</title>
+<rect class="mark s1" x="266.0" y="258.0" width="294.4" height="30"/>
+<text x="413.2" y="277.0" text-anchor="middle" font-size="12" fill="#ffffff">38</text>
+<rect class="mark s2" x="562.4" y="258.0" width="52.6" height="30"/>
+<text x="588.7" y="277.0" text-anchor="middle" font-size="12" fill="#1f2328">7</text>
+<rect class="mark s3" x="617.0" y="258.0" width="13.6" height="30"/>
+<path class="mark s4" d="M632.6,258.0 h19.4 q4,0 4,4 v22.0 q0,4 -4,4 h-19.4 z"/>
+<text x="644.3" y="277.0" text-anchor="middle" font-size="12" fill="#1f2328">3</text>
+<rect class="hit" x="266" y="258" width="390" height="30"/></g>
+<text class="tick" x="266.0" y="306" text-anchor="middle">0</text>
+<text class="tick" x="344.0" y="306" text-anchor="middle">10</text>
+<text class="tick" x="422.0" y="306" text-anchor="middle">20</text>
+<text class="tick" x="500.0" y="306" text-anchor="middle">30</text>
+<text class="tick" x="578.0" y="306" text-anchor="middle">40</text>
+<text class="tick" x="656.0" y="306" text-anchor="middle">50</text>
+</svg><details><summary>Data</summary><table>
+	<thead>
+			<tr>
+					<th>Design</th>
+					<th>Right outcome</th>
+					<th>Right work, rejected by its check</th>
+					<th>Wrong, reported done</th>
+					<th>Timed out</th>
+			</tr>
+	</thead>
+	<tbody>
+			<tr>
+					<td>Plain loop (bare)</td>
+					<td>50</td>
+					<td>0</td>
+					<td>0</td>
+					<td>0</td>
+			</tr>
+			<tr>
+					<td>Result claims</td>
+					<td>45</td>
+					<td>5</td>
+					<td>0</td>
+					<td>0</td>
+			</tr>
+			<tr>
+					<td>Repair</td>
+					<td>46</td>
+					<td>2</td>
+					<td>0</td>
+					<td>2</td>
+			</tr>
+			<tr>
+					<td>Independent</td>
+					<td>41</td>
+					<td>7</td>
+					<td>0</td>
+					<td>2</td>
+			</tr>
+			<tr>
+					<td>Contract</td>
+					<td>38</td>
+					<td>7</td>
+					<td>2</td>
+					<td>3</td>
+			</tr>
+	</tbody>
+</table>
+</details></figure>
+
+<p>The plain loop got all 50 right. Every checking design did worse, mostly by rejecting work that was
+actually correct: the model&rsquo;s claims about its work were wrong more often than the work itself. On
+another model (Gemma 4 31B) result checking did remove most wrong-but-reported-done runs, at the cost
+of a couple of correct ones, so checking isn&rsquo;t useless. It just wasn&rsquo;t the lever I thought.</p>
+<p>What <em>did</em> help was fixing the harness itself: a stricter tool-call format so the model couldn&rsquo;t send
+malformed calls, and a larger window of recent history.</p>
+<h2 id="more-models-more-harnesses">More models, more harnesses</h2>
+<p>If checking wasn&rsquo;t the lever, what was? The plan was to run every model with every harness: Plodder&rsquo;s
+plain loop plus the open-source agent harnesses people actually use (mini-swe-agent, pi, OpenCode,
+Hermes), on the same tasks, the same machine and the same 32k context.</p>
+<figure class="chart"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 680 388" role="img" aria-labelledby="modelharnesst modelharnessd" class="viz" font-family="system-ui,-apple-system,Segoe UI,Roboto,sans-serif">
+<title id="modelharnesst">Tasks solved by model and harness</title><desc id="modelharnessd">Correct of 45. Nano: bare 43, mini-swe-agent 39, pi 31. Inkling: 41, 41, 35, OpenCode 33, Hermes 30. Qwen 4: 35, 35, 33, 19, 20. Laguna: 5, 0, 12. North: bare 6. Nemotron: 2, 0, 3.</desc>
+<style>
+.viz{--surface:#fbfbf9;--text:#1f2328;--muted:#5f6670;--grid:#e2e4e8;--axis:#b8bcc3;
+ --s1:#257de0;--s2:#f47230;--s3:#00b894;--s4:#f2a600;--none:#eceef1;
+ --q0:#cce3fd;--q1:#9dc8f7;--q2:#6aabf1;--q3:#338ced;--q4:#2370cd;--q5:#1757ac;--q6:#0e3d7e;--qd:#1f2328;--ql:#ffffff}
+@media (prefers-color-scheme: dark){.viz{--surface:#15171a;--text:#e3e5e8;--muted:#9aa3ad;--grid:#2b2f35;--axis:#4a5058;
+ --s1:#338ced;--s2:#e76624;--s3:#00a888;--s4:#d28e05;--none:#23262b;
+ --q0:#0e3d7e;--q1:#1757ac;--q2:#2370cd;--q3:#338ced;--q4:#6aabf1;--q5:#9dc8f7;--q6:#cce3fd;--qd:#ffffff;--ql:#15171a}}
+.viz .bg{fill:var(--surface)} .viz .grid{stroke:var(--grid);stroke-width:1} .viz .axis{stroke:var(--axis);stroke-width:1}
+.viz .tick{fill:var(--muted);font-size:12px} .viz .lab{fill:var(--text);font-size:13px} .viz .val{fill:var(--muted);font-size:12px}
+.viz .ttl{fill:var(--text);font-size:16px;font-weight:600} .viz .sub{fill:var(--muted);font-size:12.5px}
+.viz .s1{fill:var(--s1)} .viz .s2{fill:var(--s2)} .viz .s3{fill:var(--s3)} .viz .s4{fill:var(--s4)}
+.viz .l1{stroke:var(--s1)} .viz .l2{stroke:var(--s2)} .viz .l3{stroke:var(--s3)}
+.viz .line{fill:none;stroke-width:2} .viz .ring{stroke:var(--surface);stroke-width:2}
+.viz .hit{fill:transparent} .viz g.h:hover .mark{opacity:.8}
+.viz .ref{stroke:var(--muted);stroke-width:1;stroke-dasharray:4 3}
+</style>
+<rect class="bg" width="680" height="388"/>
+<text class="ttl" x="16" y="24">The harness moves results as much as the model</text>
+<text class="sub" x="16" y="43">Tasks solved of 45 · suite v1, 3 runs · 32k context</text>
+<text class="lab" x="233.0" y="80" text-anchor="middle">Plodder bare</text>
+<text class="lab" x="329.0" y="80" text-anchor="middle">mini-swe-agent</text>
+<text class="lab" x="425.0" y="80" text-anchor="middle">pi</text>
+<text class="lab" x="521.0" y="80" text-anchor="middle">OpenCode</text>
+<text class="lab" x="617.0" y="80" text-anchor="middle">Hermes</text>
+<text class="lab" x="16" y="117.0">Mistral 5 Nano</text>
+<g class="h"><title>Mistral 5 Nano, Plodder bare: 43 of 45 correct</title><rect class="mark" x="186" y="92" width="94" height="40" rx="3" fill="var(--q6)"/><text x="233.0" y="117.0" text-anchor="middle" font-size="14" font-weight="600" fill="var(--ql)">43</text></g>
+<g class="h"><title>Mistral 5 Nano, mini-swe-agent: 39 of 45 correct</title><rect class="mark" x="282" y="92" width="94" height="40" rx="3" fill="var(--q6)"/><text x="329.0" y="117.0" text-anchor="middle" font-size="14" font-weight="600" fill="var(--ql)">39</text></g>
+<g class="h"><title>Mistral 5 Nano, pi: 31 of 45 correct</title><rect class="mark" x="378" y="92" width="94" height="40" rx="3" fill="var(--q4)"/><text x="425.0" y="117.0" text-anchor="middle" font-size="14" font-weight="600" fill="var(--ql)">31</text></g>
+<g class="h"><title>Mistral 5 Nano, OpenCode: not run</title><rect x="474" y="92" width="94" height="40" rx="3" fill="var(--none)"/><text class="val" x="521.0" y="116.0" text-anchor="middle">–</text></g>
+<g class="h"><title>Mistral 5 Nano, Hermes: not run</title><rect x="570" y="92" width="94" height="40" rx="3" fill="var(--none)"/><text class="val" x="617.0" y="116.0" text-anchor="middle">–</text></g>
+<text class="lab" x="16" y="159.0">Inkling 2 Mini</text>
+<g class="h"><title>Inkling 2 Mini, Plodder bare: 41 of 45 correct</title><rect class="mark" x="186" y="134" width="94" height="40" rx="3" fill="var(--q6)"/><text x="233.0" y="159.0" text-anchor="middle" font-size="14" font-weight="600" fill="var(--ql)">41</text></g>
+<g class="h"><title>Inkling 2 Mini, mini-swe-agent: 41 of 45 correct</title><rect class="mark" x="282" y="134" width="94" height="40" rx="3" fill="var(--q6)"/><text x="329.0" y="159.0" text-anchor="middle" font-size="14" font-weight="600" fill="var(--ql)">41</text></g>
+<g class="h"><title>Inkling 2 Mini, pi: 35 of 45 correct</title><rect class="mark" x="378" y="134" width="94" height="40" rx="3" fill="var(--q5)"/><text x="425.0" y="159.0" text-anchor="middle" font-size="14" font-weight="600" fill="var(--ql)">35</text></g>
+<g class="h"><title>Inkling 2 Mini, OpenCode: 33 of 45 correct</title><rect class="mark" x="474" y="134" width="94" height="40" rx="3" fill="var(--q5)"/><text x="521.0" y="159.0" text-anchor="middle" font-size="14" font-weight="600" fill="var(--ql)">33</text></g>
+<g class="h"><title>Inkling 2 Mini, Hermes: 30 of 45 correct</title><rect class="mark" x="570" y="134" width="94" height="40" rx="3" fill="var(--q4)"/><text x="617.0" y="159.0" text-anchor="middle" font-size="14" font-weight="600" fill="var(--ql)">30</text></g>
+<text class="lab" x="16" y="201.0">Qwen 4 35B-A3B</text>
+<g class="h"><title>Qwen 4 35B-A3B, Plodder bare: 35 of 45 correct</title><rect class="mark" x="186" y="176" width="94" height="40" rx="3" fill="var(--q5)"/><text x="233.0" y="201.0" text-anchor="middle" font-size="14" font-weight="600" fill="var(--ql)">35</text></g>
+<g class="h"><title>Qwen 4 35B-A3B, mini-swe-agent: 35 of 45 correct</title><rect class="mark" x="282" y="176" width="94" height="40" rx="3" fill="var(--q5)"/><text x="329.0" y="201.0" text-anchor="middle" font-size="14" font-weight="600" fill="var(--ql)">35</text></g>
+<g class="h"><title>Qwen 4 35B-A3B, pi: 33 of 45 correct</title><rect class="mark" x="378" y="176" width="94" height="40" rx="3" fill="var(--q5)"/><text x="425.0" y="201.0" text-anchor="middle" font-size="14" font-weight="600" fill="var(--ql)">33</text></g>
+<g class="h"><title>Qwen 4 35B-A3B, OpenCode: 19 of 45 correct</title><rect class="mark" x="474" y="176" width="94" height="40" rx="3" fill="var(--q2)"/><text x="521.0" y="201.0" text-anchor="middle" font-size="14" font-weight="600" fill="var(--qd)">19</text></g>
+<g class="h"><title>Qwen 4 35B-A3B, Hermes: 20 of 45 correct</title><rect class="mark" x="570" y="176" width="94" height="40" rx="3" fill="var(--q3)"/><text x="617.0" y="201.0" text-anchor="middle" font-size="14" font-weight="600" fill="var(--ql)">20</text></g>
+<text class="lab" x="16" y="243.0">Laguna XS 2.1</text>
+<g class="h"><title>Laguna XS 2.1, Plodder bare: 5 of 45 correct</title><rect class="mark" x="186" y="218" width="94" height="40" rx="3" fill="var(--q0)"/><text x="233.0" y="243.0" text-anchor="middle" font-size="14" font-weight="600" fill="var(--qd)">5</text></g>
+<g class="h"><title>Laguna XS 2.1, mini-swe-agent: 0 of 45 correct</title><rect class="mark" x="282" y="218" width="94" height="40" rx="3" fill="var(--q0)"/><text x="329.0" y="243.0" text-anchor="middle" font-size="14" font-weight="600" fill="var(--qd)">0</text></g>
+<g class="h"><title>Laguna XS 2.1, pi: 12 of 45 correct</title><rect class="mark" x="378" y="218" width="94" height="40" rx="3" fill="var(--q1)"/><text x="425.0" y="243.0" text-anchor="middle" font-size="14" font-weight="600" fill="var(--qd)">12</text></g>
+<g class="h"><title>Laguna XS 2.1, OpenCode: not run</title><rect x="474" y="218" width="94" height="40" rx="3" fill="var(--none)"/><text class="val" x="521.0" y="242.0" text-anchor="middle">–</text></g>
+<g class="h"><title>Laguna XS 2.1, Hermes: not run</title><rect x="570" y="218" width="94" height="40" rx="3" fill="var(--none)"/><text class="val" x="617.0" y="242.0" text-anchor="middle">–</text></g>
+<text class="lab" x="16" y="285.0">North Mini Code 1.0</text>
+<g class="h"><title>North Mini Code 1.0, Plodder bare: 6 of 45 correct</title><rect class="mark" x="186" y="260" width="94" height="40" rx="3" fill="var(--q0)"/><text x="233.0" y="285.0" text-anchor="middle" font-size="14" font-weight="600" fill="var(--qd)">6</text></g>
+<g class="h"><title>North Mini Code 1.0, mini-swe-agent: not run</title><rect x="282" y="260" width="94" height="40" rx="3" fill="var(--none)"/><text class="val" x="329.0" y="284.0" text-anchor="middle">–</text></g>
+<g class="h"><title>North Mini Code 1.0, pi: not run</title><rect x="378" y="260" width="94" height="40" rx="3" fill="var(--none)"/><text class="val" x="425.0" y="284.0" text-anchor="middle">–</text></g>
+<g class="h"><title>North Mini Code 1.0, OpenCode: not run</title><rect x="474" y="260" width="94" height="40" rx="3" fill="var(--none)"/><text class="val" x="521.0" y="284.0" text-anchor="middle">–</text></g>
+<g class="h"><title>North Mini Code 1.0, Hermes: not run</title><rect x="570" y="260" width="94" height="40" rx="3" fill="var(--none)"/><text class="val" x="617.0" y="284.0" text-anchor="middle">–</text></g>
+<text class="lab" x="16" y="327.0">Nemotron 3.5 Lightning</text>
+<g class="h"><title>Nemotron 3.5 Lightning, Plodder bare: 2 of 45 correct</title><rect class="mark" x="186" y="302" width="94" height="40" rx="3" fill="var(--q0)"/><text x="233.0" y="327.0" text-anchor="middle" font-size="14" font-weight="600" fill="var(--qd)">2</text></g>
+<g class="h"><title>Nemotron 3.5 Lightning, mini-swe-agent: 0 of 45 correct</title><rect class="mark" x="282" y="302" width="94" height="40" rx="3" fill="var(--q0)"/><text x="329.0" y="327.0" text-anchor="middle" font-size="14" font-weight="600" fill="var(--qd)">0</text></g>
+<g class="h"><title>Nemotron 3.5 Lightning, pi: 3 of 45 correct</title><rect class="mark" x="378" y="302" width="94" height="40" rx="3" fill="var(--q0)"/><text x="425.0" y="327.0" text-anchor="middle" font-size="14" font-weight="600" fill="var(--qd)">3</text></g>
+<g class="h"><title>Nemotron 3.5 Lightning, OpenCode: not run</title><rect x="474" y="302" width="94" height="40" rx="3" fill="var(--none)"/><text class="val" x="521.0" y="326.0" text-anchor="middle">–</text></g>
+<g class="h"><title>Nemotron 3.5 Lightning, Hermes: not run</title><rect x="570" y="302" width="94" height="40" rx="3" fill="var(--none)"/><text class="val" x="617.0" y="326.0" text-anchor="middle">–</text></g>
+<text class="val" x="16" y="366">– not run. Nano on pi: 36 with a 16k output cap instead of 8k.</text>
+</svg><details><summary>Data</summary><table>
+	<thead>
+			<tr>
+					<th>Model</th>
+					<th>Plodder bare</th>
+					<th>mini-swe-agent</th>
+					<th>pi</th>
+					<th>OpenCode</th>
+					<th>Hermes</th>
+			</tr>
+	</thead>
+	<tbody>
+			<tr>
+					<td>Mistral 5 Nano</td>
+					<td>43</td>
+					<td>39</td>
+					<td>31</td>
+					<td>–</td>
+					<td>–</td>
+			</tr>
+			<tr>
+					<td>Inkling 2 Mini</td>
+					<td>41</td>
+					<td>41</td>
+					<td>35</td>
+					<td>33</td>
+					<td>30</td>
+			</tr>
+			<tr>
+					<td>Qwen 4 35B-A3B</td>
+					<td>35</td>
+					<td>35</td>
+					<td>33</td>
+					<td>19</td>
+					<td>20</td>
+			</tr>
+			<tr>
+					<td>Laguna XS 2.1</td>
+					<td>5</td>
+					<td>0</td>
+					<td>12</td>
+					<td>–</td>
+					<td>–</td>
+			</tr>
+			<tr>
+					<td>North Mini Code 1.0</td>
+					<td>6</td>
+					<td>–</td>
+					<td>–</td>
+					<td>–</td>
+					<td>–</td>
+			</tr>
+			<tr>
+					<td>Nemotron 3.5 Lightning</td>
+					<td>2</td>
+					<td>0</td>
+					<td>3</td>
+					<td>–</td>
+					<td>–</td>
+			</tr>
+	</tbody>
+</table>
+</details></figure>
+
+<p>On Qwen 4 the same model scores anywhere from 19 to 35 of 45 depending on the harness.</p>
+<p>I stopped short of the full grid for two reasons. After Inkling and Qwen, I dropped OpenCode and
+Hermes: they scored lowest and are the heaviest, and I wanted light harnesses that leave the GPU&rsquo;s
+memory for the model and its context. And a full round on one model can take most of a day of GPU time,
+so models that failed almost everything with the first harness (Laguna, North) were cut early.</p>
+<p>At 32k, several models were short of room. With more context, the long tasks look very different:</p>
+<figure class="chart"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 680 430" role="img" aria-labelledby="modelharnesslongt modelharnesslongd" class="viz" font-family="system-ui,-apple-system,Segoe UI,Roboto,sans-serif">
+<title id="modelharnesslongt">Long tasks solved by model, context and harness</title><desc id="modelharnesslongd">Correct of 10. Nano 128k: 10, 10, 10. Inkling Q4 64k with part in RAM: 10, 10, 10. Inkling Q3 64k: 10, 10, 9. Inkling Q2 128k: 9, 8, 9. Qwen 4 128k: 6, 10, 8. Nemotron 128k: 2, 0, 3. Inkling Q4 32k: 9, 4, 3.</desc>
+<style>
+.viz{--surface:#fbfbf9;--text:#1f2328;--muted:#5f6670;--grid:#e2e4e8;--axis:#b8bcc3;
+ --s1:#257de0;--s2:#f47230;--s3:#00b894;--s4:#f2a600;--none:#eceef1;
+ --q0:#cce3fd;--q1:#9dc8f7;--q2:#6aabf1;--q3:#338ced;--q4:#2370cd;--q5:#1757ac;--q6:#0e3d7e;--qd:#1f2328;--ql:#ffffff}
+@media (prefers-color-scheme: dark){.viz{--surface:#15171a;--text:#e3e5e8;--muted:#9aa3ad;--grid:#2b2f35;--axis:#4a5058;
+ --s1:#338ced;--s2:#e76624;--s3:#00a888;--s4:#d28e05;--none:#23262b;
+ --q0:#0e3d7e;--q1:#1757ac;--q2:#2370cd;--q3:#338ced;--q4:#6aabf1;--q5:#9dc8f7;--q6:#cce3fd;--qd:#ffffff;--ql:#15171a}}
+.viz .bg{fill:var(--surface)} .viz .grid{stroke:var(--grid);stroke-width:1} .viz .axis{stroke:var(--axis);stroke-width:1}
+.viz .tick{fill:var(--muted);font-size:12px} .viz .lab{fill:var(--text);font-size:13px} .viz .val{fill:var(--muted);font-size:12px}
+.viz .ttl{fill:var(--text);font-size:16px;font-weight:600} .viz .sub{fill:var(--muted);font-size:12.5px}
+.viz .s1{fill:var(--s1)} .viz .s2{fill:var(--s2)} .viz .s3{fill:var(--s3)} .viz .s4{fill:var(--s4)}
+.viz .l1{stroke:var(--s1)} .viz .l2{stroke:var(--s2)} .viz .l3{stroke:var(--s3)}
+.viz .line{fill:none;stroke-width:2} .viz .ring{stroke:var(--surface);stroke-width:2}
+.viz .hit{fill:transparent} .viz g.h:hover .mark{opacity:.8}
+.viz .ref{stroke:var(--muted);stroke-width:1;stroke-dasharray:4 3}
+</style>
+<rect class="bg" width="680" height="430"/>
+<text class="ttl" x="16" y="24">With room to work, the good models solve the long tasks</text>
+<text class="sub" x="16" y="43">Long tasks L-1 and L-2 · solved of 10 runs per harness</text>
+<text class="lab" x="324.0" y="80" text-anchor="middle">Plodder bare</text>
+<text class="lab" x="454.0" y="80" text-anchor="middle">mini-swe-agent</text>
+<text class="lab" x="584.0" y="80" text-anchor="middle">pi</text>
+<text class="lab" x="16" y="117.0">Mistral 5 Nano · 128k</text>
+<g class="h"><title>Mistral 5 Nano · 128k, Plodder bare: 10 of 10 correct</title><rect class="mark" x="260" y="92" width="128" height="40" rx="3" fill="var(--q6)"/><text x="324.0" y="117.0" text-anchor="middle" font-size="14" font-weight="600" fill="var(--ql)">10</text></g>
+<g class="h"><title>Mistral 5 Nano · 128k, mini-swe-agent: 10 of 10 correct</title><rect class="mark" x="390" y="92" width="128" height="40" rx="3" fill="var(--q6)"/><text x="454.0" y="117.0" text-anchor="middle" font-size="14" font-weight="600" fill="var(--ql)">10</text></g>
+<g class="h"><title>Mistral 5 Nano · 128k, pi: 10 of 10 correct</title><rect class="mark" x="520" y="92" width="128" height="40" rx="3" fill="var(--q6)"/><text x="584.0" y="117.0" text-anchor="middle" font-size="14" font-weight="600" fill="var(--ql)">10</text></g>
+<text class="lab" x="16" y="159.0">Inkling Q4 · 64k, part in RAM</text>
+<g class="h"><title>Inkling Q4 · 64k, part in RAM, Plodder bare: 10 of 10 correct</title><rect class="mark" x="260" y="134" width="128" height="40" rx="3" fill="var(--q6)"/><text x="324.0" y="159.0" text-anchor="middle" font-size="14" font-weight="600" fill="var(--ql)">10</text></g>
+<g class="h"><title>Inkling Q4 · 64k, part in RAM, mini-swe-agent: 10 of 10 correct</title><rect class="mark" x="390" y="134" width="128" height="40" rx="3" fill="var(--q6)"/><text x="454.0" y="159.0" text-anchor="middle" font-size="14" font-weight="600" fill="var(--ql)">10</text></g>
+<g class="h"><title>Inkling Q4 · 64k, part in RAM, pi: 10 of 10 correct</title><rect class="mark" x="520" y="134" width="128" height="40" rx="3" fill="var(--q6)"/><text x="584.0" y="159.0" text-anchor="middle" font-size="14" font-weight="600" fill="var(--ql)">10</text></g>
+<text class="lab" x="16" y="201.0">Inkling Q3 · 64k</text>
+<g class="h"><title>Inkling Q3 · 64k, Plodder bare: 10 of 10 correct</title><rect class="mark" x="260" y="176" width="128" height="40" rx="3" fill="var(--q6)"/><text x="324.0" y="201.0" text-anchor="middle" font-size="14" font-weight="600" fill="var(--ql)">10</text></g>
+<g class="h"><title>Inkling Q3 · 64k, mini-swe-agent: 10 of 10 correct</title><rect class="mark" x="390" y="176" width="128" height="40" rx="3" fill="var(--q6)"/><text x="454.0" y="201.0" text-anchor="middle" font-size="14" font-weight="600" fill="var(--ql)">10</text></g>
+<g class="h"><title>Inkling Q3 · 64k, pi: 9 of 10 correct</title><rect class="mark" x="520" y="176" width="128" height="40" rx="3" fill="var(--q6)"/><text x="584.0" y="201.0" text-anchor="middle" font-size="14" font-weight="600" fill="var(--ql)">9</text></g>
+<text class="lab" x="16" y="243.0">Inkling Q2 · 128k</text>
+<g class="h"><title>Inkling Q2 · 128k, Plodder bare: 9 of 10 correct</title><rect class="mark" x="260" y="218" width="128" height="40" rx="3" fill="var(--q6)"/><text x="324.0" y="243.0" text-anchor="middle" font-size="14" font-weight="600" fill="var(--ql)">9</text></g>
+<g class="h"><title>Inkling Q2 · 128k, mini-swe-agent: 8 of 10 correct</title><rect class="mark" x="390" y="218" width="128" height="40" rx="3" fill="var(--q5)"/><text x="454.0" y="243.0" text-anchor="middle" font-size="14" font-weight="600" fill="var(--ql)">8</text></g>
+<g class="h"><title>Inkling Q2 · 128k, pi: 9 of 10 correct</title><rect class="mark" x="520" y="218" width="128" height="40" rx="3" fill="var(--q6)"/><text x="584.0" y="243.0" text-anchor="middle" font-size="14" font-weight="600" fill="var(--ql)">9</text></g>
+<text class="lab" x="16" y="285.0">Qwen 4 · 128k</text>
+<g class="h"><title>Qwen 4 · 128k, Plodder bare: 6 of 10 correct</title><rect class="mark" x="260" y="260" width="128" height="40" rx="3" fill="var(--q4)"/><text x="324.0" y="285.0" text-anchor="middle" font-size="14" font-weight="600" fill="var(--ql)">6</text></g>
+<g class="h"><title>Qwen 4 · 128k, mini-swe-agent: 10 of 10 correct</title><rect class="mark" x="390" y="260" width="128" height="40" rx="3" fill="var(--q6)"/><text x="454.0" y="285.0" text-anchor="middle" font-size="14" font-weight="600" fill="var(--ql)">10</text></g>
+<g class="h"><title>Qwen 4 · 128k, pi: 8 of 10 correct</title><rect class="mark" x="520" y="260" width="128" height="40" rx="3" fill="var(--q5)"/><text x="584.0" y="285.0" text-anchor="middle" font-size="14" font-weight="600" fill="var(--ql)">8</text></g>
+<text class="lab" x="16" y="327.0">Nemotron 3.5 · 128k</text>
+<g class="h"><title>Nemotron 3.5 · 128k, Plodder bare: 2 of 10 correct</title><rect class="mark" x="260" y="302" width="128" height="40" rx="3" fill="var(--q1)"/><text x="324.0" y="327.0" text-anchor="middle" font-size="14" font-weight="600" fill="var(--qd)">2</text></g>
+<g class="h"><title>Nemotron 3.5 · 128k, mini-swe-agent: 0 of 10 correct</title><rect class="mark" x="390" y="302" width="128" height="40" rx="3" fill="var(--q0)"/><text x="454.0" y="327.0" text-anchor="middle" font-size="14" font-weight="600" fill="var(--qd)">0</text></g>
+<g class="h"><title>Nemotron 3.5 · 128k, pi: 3 of 10 correct</title><rect class="mark" x="520" y="302" width="128" height="40" rx="3" fill="var(--q2)"/><text x="584.0" y="327.0" text-anchor="middle" font-size="14" font-weight="600" fill="var(--qd)">3</text></g>
+<text class="lab" x="16" y="369.0">Inkling Q4 · 32k (for contrast)</text>
+<g class="h"><title>Inkling Q4 · 32k (for contrast), Plodder bare: 9 of 10 correct</title><rect class="mark" x="260" y="344" width="128" height="40" rx="3" fill="var(--q6)"/><text x="324.0" y="369.0" text-anchor="middle" font-size="14" font-weight="600" fill="var(--ql)">9</text></g>
+<g class="h"><title>Inkling Q4 · 32k (for contrast), mini-swe-agent: 4 of 10 correct</title><rect class="mark" x="390" y="344" width="128" height="40" rx="3" fill="var(--q2)"/><text x="454.0" y="369.0" text-anchor="middle" font-size="14" font-weight="600" fill="var(--qd)">4</text></g>
+<g class="h"><title>Inkling Q4 · 32k (for contrast), pi: 3 of 10 correct</title><rect class="mark" x="520" y="344" width="128" height="40" rx="3" fill="var(--q2)"/><text x="584.0" y="369.0" text-anchor="middle" font-size="14" font-weight="600" fill="var(--qd)">3</text></g>
+<text class="val" x="16" y="408">OpenCode and Hermes were dropped as too heavy before the long tasks existed.</text>
+</svg><details><summary>Data</summary><table>
+	<thead>
+			<tr>
+					<th>Model and context</th>
+					<th>Plodder bare</th>
+					<th>mini-swe-agent</th>
+					<th>pi</th>
+			</tr>
+	</thead>
+	<tbody>
+			<tr>
+					<td>Mistral 5 Nano · 128k</td>
+					<td>10</td>
+					<td>10</td>
+					<td>10</td>
+			</tr>
+			<tr>
+					<td>Inkling Q4 · 64k, part in system RAM</td>
+					<td>10</td>
+					<td>10</td>
+					<td>10</td>
+			</tr>
+			<tr>
+					<td>Inkling Q3 · 64k</td>
+					<td>10</td>
+					<td>10</td>
+					<td>9</td>
+			</tr>
+			<tr>
+					<td>Inkling Q2 · 128k</td>
+					<td>9</td>
+					<td>8</td>
+					<td>9</td>
+			</tr>
+			<tr>
+					<td>Qwen 4 · 128k</td>
+					<td>6</td>
+					<td>10</td>
+					<td>8</td>
+			</tr>
+			<tr>
+					<td>Nemotron 3.5 · 128k</td>
+					<td>2</td>
+					<td>0</td>
+					<td>3</td>
+			</tr>
+			<tr>
+					<td>Inkling Q4 · 32k (for contrast)</td>
+					<td>9</td>
+					<td>4</td>
+					<td>3</td>
+			</tr>
+	</tbody>
+</table>
+</details></figure>
+
+<p>The same holds on suite v1: Inkling at 64k scores 42 of 45 with mini-swe-agent and 41 with pi, and
+Hermes on Qwen 4 goes from 20 of 45 at 32k to 42 at 128k. Extra room doesn&rsquo;t rescue a weak model,
+though: Nemotron stays near zero at 128k.</p>
+<h2 id="speed-doesnt-predict-correctness">Speed doesn&rsquo;t predict correctness</h2>
+<figure class="chart"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 680 420" role="img" aria-labelledby="speedvscorrectt speedvscorrectd" class="viz" font-family="system-ui,-apple-system,Segoe UI,Roboto,sans-serif">
+<title id="speedvscorrectt">Generation speed vs tasks solved, six local models</title><desc id="speedvscorrectd">Faster models solved fewer tasks. Nemotron 210 tok/s solved 2 of 45; North 189 tok/s 6; Laguna 188 tok/s 5; Qwen 4 96 tok/s 35; Inkling 2 Mini 68 tok/s 41; Mistral 5 Nano 46 tok/s 43.</desc>
+<style>
+.viz{--surface:#fbfbf9;--text:#1f2328;--muted:#5f6670;--grid:#e2e4e8;--axis:#b8bcc3;
+ --s1:#257de0;--s2:#f47230;--s3:#00b894;--s4:#f2a600;--none:#eceef1;
+ --q0:#cce3fd;--q1:#9dc8f7;--q2:#6aabf1;--q3:#338ced;--q4:#2370cd;--q5:#1757ac;--q6:#0e3d7e;--qd:#1f2328;--ql:#ffffff}
+@media (prefers-color-scheme: dark){.viz{--surface:#15171a;--text:#e3e5e8;--muted:#9aa3ad;--grid:#2b2f35;--axis:#4a5058;
+ --s1:#338ced;--s2:#e76624;--s3:#00a888;--s4:#d28e05;--none:#23262b;
+ --q0:#0e3d7e;--q1:#1757ac;--q2:#2370cd;--q3:#338ced;--q4:#6aabf1;--q5:#9dc8f7;--q6:#cce3fd;--qd:#ffffff;--ql:#15171a}}
+.viz .bg{fill:var(--surface)} .viz .grid{stroke:var(--grid);stroke-width:1} .viz .axis{stroke:var(--axis);stroke-width:1}
+.viz .tick{fill:var(--muted);font-size:12px} .viz .lab{fill:var(--text);font-size:13px} .viz .val{fill:var(--muted);font-size:12px}
+.viz .ttl{fill:var(--text);font-size:16px;font-weight:600} .viz .sub{fill:var(--muted);font-size:12.5px}
+.viz .s1{fill:var(--s1)} .viz .s2{fill:var(--s2)} .viz .s3{fill:var(--s3)} .viz .s4{fill:var(--s4)}
+.viz .l1{stroke:var(--s1)} .viz .l2{stroke:var(--s2)} .viz .l3{stroke:var(--s3)}
+.viz .line{fill:none;stroke-width:2} .viz .ring{stroke:var(--surface);stroke-width:2}
+.viz .hit{fill:transparent} .viz g.h:hover .mark{opacity:.8}
+.viz .ref{stroke:var(--muted);stroke-width:1;stroke-dasharray:4 3}
+</style>
+<rect class="bg" width="680" height="420"/>
+<text class="ttl" x="16" y="24">Faster models solved fewer tasks</text>
+<text class="sub" x="16" y="43">Tasks solved (of 45) vs generation speed · RTX 4090 · 32k context · same harness (Plodder bare)</text>
+<line class="grid" x1="64" x2="652" y1="356.0" y2="356.0"/><text class="tick" x="56" y="360.0" text-anchor="end">0</text>
+<line class="grid" x1="64" x2="652" y1="257.3" y2="257.3"/><text class="tick" x="56" y="261.3" text-anchor="end">15</text>
+<line class="grid" x1="64" x2="652" y1="158.7" y2="158.7"/><text class="tick" x="56" y="162.7" text-anchor="end">30</text>
+<line class="grid" x1="64" x2="652" y1="60.0" y2="60.0"/><text class="tick" x="56" y="64.0" text-anchor="end">45</text>
+<text class="tick" x="64.0" y="374" text-anchor="middle">0</text>
+<text class="tick" x="211.0" y="374" text-anchor="middle">60</text>
+<text class="tick" x="358.0" y="374" text-anchor="middle">120</text>
+<text class="tick" x="505.0" y="374" text-anchor="middle">180</text>
+<text class="tick" x="652.0" y="374" text-anchor="middle">240</text>
+<line class="axis" x1="64" x2="652" y1="356" y2="356"/>
+<text class="tick" x="358.0" y="402" text-anchor="middle">Generation speed (tokens per second, short prompt)</text>
+<text class="tick" transform="translate(22 208.0) rotate(-90)" text-anchor="middle">Tasks solved of 45</text>
+<g class="h"><title>Nemotron 3.5 Lightning: 210 tok/s, 2 of 45 correct</title><circle class="hit" cx="578.5" cy="342.8" r="14"/><circle class="mark s1 ring" cx="578.5" cy="342.8" r="6"/><text class="lab" x="566.5" y="347.8" text-anchor="end">Nemotron 3.5 Lightning <tspan class="val">2/45 · 210 tok/s</tspan></text></g>
+<g class="h"><title>North Mini Code 1.0: 189 tok/s, 6 of 45 correct</title><circle class="hit" cx="527.0" cy="316.5" r="14"/><circle class="mark s1 ring" cx="527.0" cy="316.5" r="6"/><text class="lab" x="515.0" y="304.5" text-anchor="end">North Mini Code 1.0 <tspan class="val">6/45 · 189 tok/s</tspan></text></g>
+<g class="h"><title>Laguna XS 2.1: 188 tok/s, 5 of 45 correct</title><circle class="hit" cx="524.6" cy="323.1" r="14"/><circle class="mark s1 ring" cx="524.6" cy="323.1" r="6"/><text class="lab" x="512.6" y="329.1" text-anchor="end">Laguna XS 2.1 <tspan class="val">5/45 · 188 tok/s</tspan></text></g>
+<g class="h"><title>Qwen 4 35B-A3B: 96 tok/s, 35 of 45 correct</title><circle class="hit" cx="299.2" cy="125.8" r="14"/><circle class="mark s1 ring" cx="299.2" cy="125.8" r="6"/><text class="lab" x="311.2" y="130.8" text-anchor="start">Qwen 4 35B-A3B <tspan class="val">35/45 · 96 tok/s</tspan></text></g>
+<g class="h"><title>Inkling 2 Mini: 68 tok/s, 41 of 45 correct</title><circle class="hit" cx="230.6" cy="86.3" r="14"/><circle class="mark s1 ring" cx="230.6" cy="86.3" r="6"/><text class="lab" x="242.6" y="91.3" text-anchor="start">Inkling 2 Mini <tspan class="val">41/45 · 68 tok/s</tspan></text></g>
+<g class="h"><title>Mistral 5 Nano: 46 tok/s, 43 of 45 correct</title><circle class="hit" cx="176.7" cy="73.2" r="14"/><circle class="mark s1 ring" cx="176.7" cy="73.2" r="6"/><text class="lab" x="188.7" y="67.2" text-anchor="start">Mistral 5 Nano <tspan class="val">43/45 · 46 tok/s</tspan></text></g>
+</svg><details><summary>Data</summary><table>
+	<thead>
+			<tr>
+					<th>Model</th>
+					<th>Generation speed</th>
+					<th>Correct of 45</th>
+			</tr>
+	</thead>
+	<tbody>
+			<tr>
+					<td>Nemotron 3.5 Lightning</td>
+					<td>210 tok/s</td>
+					<td>2</td>
+			</tr>
+			<tr>
+					<td>North Mini Code 1.0</td>
+					<td>189 tok/s</td>
+					<td>6</td>
+			</tr>
+			<tr>
+					<td>Laguna XS 2.1</td>
+					<td>188 tok/s</td>
+					<td>5</td>
+			</tr>
+			<tr>
+					<td>Qwen 4 35B-A3B</td>
+					<td>96 tok/s</td>
+					<td>35</td>
+			</tr>
+			<tr>
+					<td>Inkling 2 Mini</td>
+					<td>68 tok/s</td>
+					<td>41</td>
+			</tr>
+			<tr>
+					<td>Mistral 5 Nano</td>
+					<td>46 tok/s</td>
+					<td>43</td>
+			</tr>
+	</tbody>
+</table>
+</details></figure>
+
+<p>The ranking by speed is almost exactly the reverse of the ranking by correctness. The three fastest
+models loop on self-testing until they run out of steps, or report done on wrong work. The slowest,
+Mistral 5 Nano, is too big for the card: half its expert layers sit in system RAM. It solved the most.
+Speed tricks didn&rsquo;t change the picture either (speculative decoding: <a href="/posts/optimizing-local-ai-for-correctness/#appendix-spec">Appendix E</a>).</p>
+<h2 id="context-matters-as-much-as-the-model">Context matters as much as the model</h2>
+<p>The biggest lever I found was context: how much of the conversation the model can see. Running out
+of it is not a gradual loss; for most harnesses it&rsquo;s total failure.</p>
+<figure class="chart"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 680 410" role="img" aria-labelledby="contextvscorrectt contextvscorrectd" class="viz" font-family="system-ui,-apple-system,Segoe UI,Roboto,sans-serif">
+<title id="contextvscorrectt">Share of runs correct by context window</title><desc id="contextvscorrectd">Hermes on Qwen 4 (suite v1): 44% at 32k, 84% at 64k, 93% at 128k. mini-swe-agent and pi on Inkling, task L-1: 0% at 32k, 100% at 64k and 128k. Plodder bare on Inkling, L-1: 80%, 100%, 100%.</desc>
+<style>
+.viz{--surface:#fbfbf9;--text:#1f2328;--muted:#5f6670;--grid:#e2e4e8;--axis:#b8bcc3;
+ --s1:#257de0;--s2:#f47230;--s3:#00b894;--s4:#f2a600;--none:#eceef1;
+ --q0:#cce3fd;--q1:#9dc8f7;--q2:#6aabf1;--q3:#338ced;--q4:#2370cd;--q5:#1757ac;--q6:#0e3d7e;--qd:#1f2328;--ql:#ffffff}
+@media (prefers-color-scheme: dark){.viz{--surface:#15171a;--text:#e3e5e8;--muted:#9aa3ad;--grid:#2b2f35;--axis:#4a5058;
+ --s1:#338ced;--s2:#e76624;--s3:#00a888;--s4:#d28e05;--none:#23262b;
+ --q0:#0e3d7e;--q1:#1757ac;--q2:#2370cd;--q3:#338ced;--q4:#6aabf1;--q5:#9dc8f7;--q6:#cce3fd;--qd:#ffffff;--ql:#15171a}}
+.viz .bg{fill:var(--surface)} .viz .grid{stroke:var(--grid);stroke-width:1} .viz .axis{stroke:var(--axis);stroke-width:1}
+.viz .tick{fill:var(--muted);font-size:12px} .viz .lab{fill:var(--text);font-size:13px} .viz .val{fill:var(--muted);font-size:12px}
+.viz .ttl{fill:var(--text);font-size:16px;font-weight:600} .viz .sub{fill:var(--muted);font-size:12.5px}
+.viz .s1{fill:var(--s1)} .viz .s2{fill:var(--s2)} .viz .s3{fill:var(--s3)} .viz .s4{fill:var(--s4)}
+.viz .l1{stroke:var(--s1)} .viz .l2{stroke:var(--s2)} .viz .l3{stroke:var(--s3)}
+.viz .line{fill:none;stroke-width:2} .viz .ring{stroke:var(--surface);stroke-width:2}
+.viz .hit{fill:transparent} .viz g.h:hover .mark{opacity:.8}
+.viz .ref{stroke:var(--muted);stroke-width:1;stroke-dasharray:4 3}
+</style>
+<rect class="bg" width="680" height="410"/>
+<text class="ttl" x="16" y="24">Running out of context is total failure for most harnesses</text>
+<text class="sub" x="16" y="43">Share of runs correct · Inkling uses its Q4 file at 32k, Q3 at 64k, Q2 at 128k</text>
+<line class="grid" x1="250" x2="624" y1="354.0" y2="354.0"/><text class="tick" x="632" y="358.0">0%</text>
+<line class="grid" x1="250" x2="624" y1="286.5" y2="286.5"/><text class="tick" x="632" y="290.5">25%</text>
+<line class="grid" x1="250" x2="624" y1="219.0" y2="219.0"/><text class="tick" x="632" y="223.0">50%</text>
+<line class="grid" x1="250" x2="624" y1="151.5" y2="151.5"/><text class="tick" x="632" y="155.5">75%</text>
+<line class="grid" x1="250" x2="624" y1="84.0" y2="84.0"/><text class="tick" x="632" y="88.0">100%</text>
+<text class="tick" x="280.0" y="374" text-anchor="middle">32k</text>
+<text class="tick" x="437.0" y="374" text-anchor="middle">64k</text>
+<text class="tick" x="594.0" y="374" text-anchor="middle">128k</text>
+<text class="tick" x="437.0" y="398" text-anchor="middle">Context window</text>
+<polyline class="line l2" points="280.0,354.0 437.0,84.0 594.0,84.0" style="stroke-width:7"/>
+<g class="h"><title>mini-swe-agent and pi on Inkling, long task L-1, 32k: 0% correct</title><circle class="hit" cx="280.0" cy="354.0" r="12"/><circle class="mark s2 ring" cx="280.0" cy="354.0" r="9"/></g>
+<g class="h"><title>mini-swe-agent and pi on Inkling, long task L-1, 64k: 100% correct</title><circle class="hit" cx="437.0" cy="84.0" r="12"/><circle class="mark s2 ring" cx="437.0" cy="84.0" r="9"/></g>
+<g class="h"><title>mini-swe-agent and pi on Inkling, long task L-1, 128k: 100% correct</title><circle class="hit" cx="594.0" cy="84.0" r="12"/><circle class="mark s2 ring" cx="594.0" cy="84.0" r="9"/></g>
+<polyline class="line l1" points="280.0,235.2 437.0,127.2 594.0,102.9"/>
+<g class="h"><title>Hermes on Qwen 4, suite v1, 32k: 44% correct</title><circle class="hit" cx="280.0" cy="235.2" r="12"/><circle class="mark s1 ring" cx="280.0" cy="235.2" r="5"/></g>
+<g class="h"><title>Hermes on Qwen 4, suite v1, 64k: 84% correct</title><circle class="hit" cx="437.0" cy="127.2" r="12"/><circle class="mark s1 ring" cx="437.0" cy="127.2" r="5"/></g>
+<g class="h"><title>Hermes on Qwen 4, suite v1, 128k: 93% correct</title><circle class="hit" cx="594.0" cy="102.9" r="12"/><circle class="mark s1 ring" cx="594.0" cy="102.9" r="5"/></g>
+<polyline class="line l3" points="280.0,138.0 437.0,84.0 594.0,84.0"/>
+<g class="h"><title>Plodder bare on Inkling, L-1, 32k: 80% correct</title><circle class="hit" cx="280.0" cy="138.0" r="12"/><circle class="mark s3 ring" cx="280.0" cy="138.0" r="5"/></g>
+<g class="h"><title>Plodder bare on Inkling, L-1, 64k: 100% correct</title><circle class="hit" cx="437.0" cy="84.0" r="12"/><circle class="mark s3 ring" cx="437.0" cy="84.0" r="5"/></g>
+<g class="h"><title>Plodder bare on Inkling, L-1, 128k: 100% correct</title><circle class="hit" cx="594.0" cy="84.0" r="12"/><circle class="mark s3 ring" cx="594.0" cy="84.0" r="5"/></g>
+<text class="lab" x="268.0" y="137.0" text-anchor="end">Plodder bare on Inkling</text><text class="val" x="268.0" y="152.0" text-anchor="end">long task L-1</text>
+<text class="lab" x="268.0" y="234.2" text-anchor="end">Hermes on Qwen 4</text><text class="val" x="268.0" y="249.2" text-anchor="end">suite v1</text>
+<text class="lab" x="268.0" y="343.0" text-anchor="end">mini-swe-agent and pi on Inkling</text><text class="val" x="268.0" y="358.0" text-anchor="end">long task L-1</text>
+<text class="val" x="437.0" y="74.0" text-anchor="middle">both Inkling lines at 100% (orange under green)</text>
+</svg><details><summary>Data</summary><table>
+	<thead>
+			<tr>
+					<th>Setup</th>
+					<th>32k</th>
+					<th>64k</th>
+					<th>128k</th>
+			</tr>
+	</thead>
+	<tbody>
+			<tr>
+					<td>Hermes on Qwen 4, suite v1</td>
+					<td>44%</td>
+					<td>84%</td>
+					<td>93%</td>
+			</tr>
+			<tr>
+					<td>mini-swe-agent and pi on Inkling, task L-1</td>
+					<td>0%</td>
+					<td>100%</td>
+					<td>100%</td>
+			</tr>
+			<tr>
+					<td>Plodder bare on Inkling, task L-1</td>
+					<td>80%</td>
+					<td>100%</td>
+					<td>100%</td>
+			</tr>
+	</tbody>
+</table>
+</details></figure>
+
+<p>Plodder&rsquo;s plain loop keeps a window of recent steps plus summaries of older ones, so it mostly gets
+by at 32k. Harnesses that keep the whole history hit the wall.</p>
+<p>On a 24 GB card, context competes with the model for VRAM. So I tried giving context more room by
+using smaller model files:</p>
+<figure class="chart"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 680 272" role="img" aria-labelledby="vramsplitt vramsplitd" class="viz" font-family="system-ui,-apple-system,Segoe UI,Roboto,sans-serif">
+<title id="vramsplitt">VRAM split and result</title><desc id="vramsplitd">Q4 file 17.6 GB with 32k context 3.4 GB: 16 of 30. Q3 13.6 GB with 64k 6.8 GB: 29 of 30. Q2 9.1 GB with 128k 13.6 GB: 26 of 30.</desc>
+<style>
+.viz{--surface:#fbfbf9;--text:#1f2328;--muted:#5f6670;--grid:#e2e4e8;--axis:#b8bcc3;
+ --s1:#257de0;--s2:#f47230;--s3:#00b894;--s4:#f2a600;--none:#eceef1;
+ --q0:#cce3fd;--q1:#9dc8f7;--q2:#6aabf1;--q3:#338ced;--q4:#2370cd;--q5:#1757ac;--q6:#0e3d7e;--qd:#1f2328;--ql:#ffffff}
+@media (prefers-color-scheme: dark){.viz{--surface:#15171a;--text:#e3e5e8;--muted:#9aa3ad;--grid:#2b2f35;--axis:#4a5058;
+ --s1:#338ced;--s2:#e76624;--s3:#00a888;--s4:#d28e05;--none:#23262b;
+ --q0:#0e3d7e;--q1:#1757ac;--q2:#2370cd;--q3:#338ced;--q4:#6aabf1;--q5:#9dc8f7;--q6:#cce3fd;--qd:#ffffff;--ql:#15171a}}
+.viz .bg{fill:var(--surface)} .viz .grid{stroke:var(--grid);stroke-width:1} .viz .axis{stroke:var(--axis);stroke-width:1}
+.viz .tick{fill:var(--muted);font-size:12px} .viz .lab{fill:var(--text);font-size:13px} .viz .val{fill:var(--muted);font-size:12px}
+.viz .ttl{fill:var(--text);font-size:16px;font-weight:600} .viz .sub{fill:var(--muted);font-size:12.5px}
+.viz .s1{fill:var(--s1)} .viz .s2{fill:var(--s2)} .viz .s3{fill:var(--s3)} .viz .s4{fill:var(--s4)}
+.viz .l1{stroke:var(--s1)} .viz .l2{stroke:var(--s2)} .viz .l3{stroke:var(--s3)}
+.viz .line{fill:none;stroke-width:2} .viz .ring{stroke:var(--surface);stroke-width:2}
+.viz .hit{fill:transparent} .viz g.h:hover .mark{opacity:.8}
+.viz .ref{stroke:var(--muted);stroke-width:1;stroke-dasharray:4 3}
+</style>
+<rect class="bg" width="680" height="272"/>
+<text class="ttl" x="16" y="24">Giving VRAM to context beat a bigger model file</text>
+<text class="sub" x="16" y="43">Inkling 2 Mini on long tasks (L, 3 harnesses × 2 tasks × 5 runs) · GB of the 4090&#x27;s 24</text>
+<rect class="s1" x="16" y="56" width="12" height="12" rx="2"/><text class="tick" x="33" y="66">Model weights</text>
+<rect class="s2" x="140.8" y="56" width="12" height="12" rx="2"/><text class="tick" x="157.8" y="66">Context (KV cache, estimated)</text>
+<text class="lab" x="16" y="95">Q4 file, 32k context</text>
+<text class="val" x="16" y="110">68 tok/s</text>
+<g class="h"><title>Q4 file, 32k context: Model weights 17.6, Context (KV cache, estimated) 3.4 (of 24)</title>
+<rect class="mark s1" x="196.0" y="82.0" width="225.3" height="30"/>
+<text x="308.7" y="101.0" text-anchor="middle" font-size="12" fill="#ffffff">17.6</text>
+<path class="mark s2" d="M423.3,82.0 h39.9 q4,0 4,4 v22.0 q0,4 -4,4 h-39.9 z"/>
+<text x="445.3" y="101.0" text-anchor="middle" font-size="12" fill="#1f2328">3.4</text>
+<rect class="hit" x="196" y="82" width="310" height="30"/></g>
+<text class="lab" x="518" y="102">16 of 30 correct</text>
+<text class="lab" x="16" y="139">Q3 file, 64k context</text>
+<text class="val" x="16" y="154">65 tok/s</text>
+<g class="h"><title>Q3 file, 64k context: Model weights 13.6, Context (KV cache, estimated) 6.8 (of 24)</title>
+<rect class="mark s1" x="196.0" y="126.0" width="173.7" height="30"/>
+<text x="282.8" y="145.0" text-anchor="middle" font-size="12" fill="#ffffff">13.6</text>
+<path class="mark s2" d="M371.7,126.0 h83.8 q4,0 4,4 v22.0 q0,4 -4,4 h-83.8 z"/>
+<text x="415.6" y="145.0" text-anchor="middle" font-size="12" fill="#1f2328">6.8</text>
+<rect class="hit" x="196" y="126" width="310" height="30"/></g>
+<text class="lab" x="518" y="146">29 of 30 correct</text>
+<text class="lab" x="16" y="183">Q2 file, 128k context</text>
+<text class="val" x="16" y="198">67 tok/s</text>
+<g class="h"><title>Q2 file, 128k context: Model weights 9.1, Context (KV cache, estimated) 13.6 (of 24)</title>
+<rect class="mark s1" x="196.0" y="170.0" width="115.5" height="30"/>
+<text x="253.8" y="189.0" text-anchor="middle" font-size="12" fill="#ffffff">9.1</text>
+<path class="mark s2" d="M313.5,170.0 h171.7 q4,0 4,4 v22.0 q0,4 -4,4 h-171.7 z"/>
+<text x="401.4" y="189.0" text-anchor="middle" font-size="12" fill="#1f2328">13.6</text>
+<rect class="hit" x="196" y="170" width="310" height="30"/></g>
+<text class="lab" x="518" y="190">26 of 30 correct</text>
+<text class="tick" x="196.0" y="218" text-anchor="middle">0</text>
+<text class="tick" x="325.2" y="218" text-anchor="middle">10</text>
+<text class="tick" x="454.3" y="218" text-anchor="middle">20</text>
+<text class="val" x="16" y="242">Q4 with 64k context and 8 expert layers moved to system RAM: 30 of 30, at 40 tok/s instead of 68.</text>
+<line class="ref" x1="506.0" x2="506.0" y1="78" y2="204"/><text class="tick" x="506.0" y="218" text-anchor="middle">24 GB</text>
+</svg><details><summary>Data</summary><table>
+	<thead>
+			<tr>
+					<th>Inkling file</th>
+					<th>Context</th>
+					<th>Weights (GB)</th>
+					<th>Context (GB, est.)</th>
+					<th>Correct of 30</th>
+					<th>Speed</th>
+			</tr>
+	</thead>
+	<tbody>
+			<tr>
+					<td>Q4</td>
+					<td>32k</td>
+					<td>17.6</td>
+					<td>3.4</td>
+					<td>16</td>
+					<td>68 tok/s</td>
+			</tr>
+			<tr>
+					<td>Q3</td>
+					<td>64k</td>
+					<td>13.6</td>
+					<td>6.8</td>
+					<td>29</td>
+					<td>65 tok/s</td>
+			</tr>
+			<tr>
+					<td>Q2</td>
+					<td>128k</td>
+					<td>9.1</td>
+					<td>13.6</td>
+					<td>26</td>
+					<td>67 tok/s</td>
+			</tr>
+			<tr>
+					<td>Q4, 8 expert layers in system RAM</td>
+					<td>64k</td>
+					<td>–</td>
+					<td>–</td>
+					<td>30</td>
+					<td>40 tok/s</td>
+			</tr>
+	</tbody>
+</table>
+</details></figure>
+
+<p>A smaller file with more context beat the strongest file at 32k by a wide margin, at the same speed.
+Go too far (Q2) and the model starts making more mistakes. Keeping the big file and moving part of it
+to system RAM got a perfect score, but ran about 1.5× slower.</p>
+<h2 id="why-harnesses-differ-the-cut-off-reply">Why harnesses differ: the cut-off reply</h2>
+<p>Even with the same model and context, harnesses differ. Most of that gap comes down to one moment: a
+reply that hits the output limit and gets cut off mid-thought.</p>
+<figure class="chart"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 680 342" role="img" aria-labelledby="cutoffhandlingt cutoffhandlingd" class="viz" font-family="system-ui,-apple-system,Segoe UI,Roboto,sans-serif">
+<title id="cutoffhandlingt">Outcomes per harness</title><desc id="cutoffhandlingd">Plodder bare 41 correct, 4 wrong. mini-swe-agent 41, 3, 1 timeout. pi 35, 10. OpenCode 33, 12. Hermes 30 correct, 15 timeouts.</desc>
+<style>
+.viz{--surface:#fbfbf9;--text:#1f2328;--muted:#5f6670;--grid:#e2e4e8;--axis:#b8bcc3;
+ --s1:#257de0;--s2:#f47230;--s3:#00b894;--s4:#f2a600;--none:#eceef1;
+ --q0:#cce3fd;--q1:#9dc8f7;--q2:#6aabf1;--q3:#338ced;--q4:#2370cd;--q5:#1757ac;--q6:#0e3d7e;--qd:#1f2328;--ql:#ffffff}
+@media (prefers-color-scheme: dark){.viz{--surface:#15171a;--text:#e3e5e8;--muted:#9aa3ad;--grid:#2b2f35;--axis:#4a5058;
+ --s1:#338ced;--s2:#e76624;--s3:#00a888;--s4:#d28e05;--none:#23262b;
+ --q0:#0e3d7e;--q1:#1757ac;--q2:#2370cd;--q3:#338ced;--q4:#6aabf1;--q5:#9dc8f7;--q6:#cce3fd;--qd:#ffffff;--ql:#15171a}}
+.viz .bg{fill:var(--surface)} .viz .grid{stroke:var(--grid);stroke-width:1} .viz .axis{stroke:var(--axis);stroke-width:1}
+.viz .tick{fill:var(--muted);font-size:12px} .viz .lab{fill:var(--text);font-size:13px} .viz .val{fill:var(--muted);font-size:12px}
+.viz .ttl{fill:var(--text);font-size:16px;font-weight:600} .viz .sub{fill:var(--muted);font-size:12.5px}
+.viz .s1{fill:var(--s1)} .viz .s2{fill:var(--s2)} .viz .s3{fill:var(--s3)} .viz .s4{fill:var(--s4)}
+.viz .l1{stroke:var(--s1)} .viz .l2{stroke:var(--s2)} .viz .l3{stroke:var(--s3)}
+.viz .line{fill:none;stroke-width:2} .viz .ring{stroke:var(--surface);stroke-width:2}
+.viz .hit{fill:transparent} .viz g.h:hover .mark{opacity:.8}
+.viz .ref{stroke:var(--muted);stroke-width:1;stroke-dasharray:4 3}
+</style>
+<rect class="bg" width="680" height="342"/>
+<text class="ttl" x="16" y="24">What a harness does with a cut-off reply decides its score</text>
+<text class="sub" x="16" y="43">Inkling 2 Mini · suite v1 × 3 runs · outcomes of 45</text>
+<rect class="s1" x="16" y="56" width="12" height="12" rx="2"/><text class="tick" x="33" y="66">Correct</text>
+<rect class="s2" x="101.19999999999999" y="56" width="12" height="12" rx="2"/><text class="tick" x="118.19999999999999" y="66">Wrong, reported done</text>
+<rect class="s4" x="272.2" y="56" width="12" height="12" rx="2"/><text class="tick" x="289.2" y="66">Timed out</text>
+<text class="lab" x="16" y="95">Plodder bare</text>
+<text class="val" x="16" y="110">continues after a cut-off</text>
+<g class="h"><title>Plodder bare: Correct 41, Wrong, reported done 4 (of 45)</title>
+<rect class="mark s1" x="246.0" y="82.0" width="371.6" height="30"/>
+<text x="431.8" y="101.0" text-anchor="middle" font-size="12" fill="#ffffff">41</text>
+<path class="mark s2" d="M619.6,82.0 h32.4 q4,0 4,4 v22.0 q0,4 -4,4 h-32.4 z"/>
+<text x="637.8" y="101.0" text-anchor="middle" font-size="12" fill="#1f2328">4</text>
+<rect class="hit" x="246" y="82" width="410" height="30"/></g>
+<text class="lab" x="16" y="139">mini-swe-agent</text>
+<text class="val" x="16" y="154">continues after a cut-off</text>
+<g class="h"><title>mini-swe-agent: Correct 41, Wrong, reported done 3, Timed out 1 (of 45)</title>
+<rect class="mark s1" x="246.0" y="126.0" width="371.6" height="30"/>
+<text x="431.8" y="145.0" text-anchor="middle" font-size="12" fill="#ffffff">41</text>
+<rect class="mark s2" x="619.6" y="126.0" width="25.3" height="30"/>
+<text x="632.2" y="145.0" text-anchor="middle" font-size="12" fill="#1f2328">3</text>
+<path class="mark s4" d="M646.9,126.0 h5.1 q4,0 4,4 v22.0 q0,4 -4,4 h-5.1 z"/>
+<rect class="hit" x="246" y="126" width="410" height="30"/></g>
+<text class="lab" x="16" y="183">pi</text>
+<text class="val" x="16" y="198">takes the cut-off reply as final</text>
+<g class="h"><title>pi: Correct 35, Wrong, reported done 10 (of 45)</title>
+<rect class="mark s1" x="246.0" y="170.0" width="316.9" height="30"/>
+<text x="404.4" y="189.0" text-anchor="middle" font-size="12" fill="#ffffff">35</text>
+<path class="mark s2" d="M564.9,170.0 h87.1 q4,0 4,4 v22.0 q0,4 -4,4 h-87.1 z"/>
+<text x="610.4" y="189.0" text-anchor="middle" font-size="12" fill="#1f2328">10</text>
+<rect class="hit" x="246" y="170" width="410" height="30"/></g>
+<text class="lab" x="16" y="227">OpenCode</text>
+<text class="val" x="16" y="242">takes the cut-off reply as final</text>
+<g class="h"><title>OpenCode: Correct 33, Wrong, reported done 12 (of 45)</title>
+<rect class="mark s1" x="246.0" y="214.0" width="298.7" height="30"/>
+<text x="395.3" y="233.0" text-anchor="middle" font-size="12" fill="#ffffff">33</text>
+<path class="mark s2" d="M546.7,214.0 h105.3 q4,0 4,4 v22.0 q0,4 -4,4 h-105.3 z"/>
+<text x="601.3" y="233.0" text-anchor="middle" font-size="12" fill="#1f2328">12</text>
+<rect class="hit" x="246" y="214" width="410" height="30"/></g>
+<text class="lab" x="16" y="271">Hermes</text>
+<text class="val" x="16" y="286">reports the cut-off, often runs out of time</text>
+<g class="h"><title>Hermes: Correct 30, Timed out 15 (of 45)</title>
+<rect class="mark s1" x="246.0" y="258.0" width="271.3" height="30"/>
+<text x="381.7" y="277.0" text-anchor="middle" font-size="12" fill="#ffffff">30</text>
+<path class="mark s4" d="M519.3,258.0 h132.7 q4,0 4,4 v22.0 q0,4 -4,4 h-132.7 z"/>
+<text x="587.7" y="277.0" text-anchor="middle" font-size="12" fill="#1f2328">15</text>
+<rect class="hit" x="246" y="258" width="410" height="30"/></g>
+<text class="tick" x="246.0" y="306" text-anchor="middle">0</text>
+<text class="tick" x="337.1" y="306" text-anchor="middle">10</text>
+<text class="tick" x="428.2" y="306" text-anchor="middle">20</text>
+<text class="tick" x="519.3" y="306" text-anchor="middle">30</text>
+<text class="tick" x="610.4" y="306" text-anchor="middle">40</text>
+</svg><details><summary>Data</summary><table>
+	<thead>
+			<tr>
+					<th>Harness</th>
+					<th>On a cut-off reply</th>
+					<th>Correct</th>
+					<th>Wrong, reported done</th>
+					<th>Timed out</th>
+			</tr>
+	</thead>
+	<tbody>
+			<tr>
+					<td>Plodder bare</td>
+					<td>continues</td>
+					<td>41</td>
+					<td>4</td>
+					<td>0</td>
+			</tr>
+			<tr>
+					<td>mini-swe-agent</td>
+					<td>continues</td>
+					<td>41</td>
+					<td>3</td>
+					<td>1</td>
+			</tr>
+			<tr>
+					<td>pi</td>
+					<td>takes it as the final answer</td>
+					<td>35</td>
+					<td>10</td>
+					<td>0</td>
+			</tr>
+			<tr>
+					<td>OpenCode</td>
+					<td>takes it as the final answer</td>
+					<td>33</td>
+					<td>12</td>
+					<td>0</td>
+			</tr>
+			<tr>
+					<td>Hermes</td>
+					<td>reports the cut-off, often runs out of time</td>
+					<td>30</td>
+					<td>0</td>
+					<td>15</td>
+			</tr>
+	</tbody>
+</table>
+</details></figure>
+
+<p>pi and OpenCode treat a half-written reply as the finished answer and report &ldquo;done&rdquo;. Hermes reports
+the cut-off honestly but often runs out of time. It&rsquo;s a setting, not the model: raising pi&rsquo;s output
+cap from 8k to 16k tokens took Mistral 5 Nano from 31 to 36 of 45.</p>
+<h2 id="what-helped-and-what-didnt">What helped and what didn&rsquo;t</h2>
+<p><strong>Helped:</strong> more context; a smaller file to pay for it; moving expert layers to system RAM on
+mixture-of-experts models; a bigger output cap for harnesses that can&rsquo;t handle a cut-off; an 8-bit
+KV cache on Qwen 4 (about 30% faster, no change in correctness).</p>
+<p><strong>Didn&rsquo;t:</strong> checking the model&rsquo;s work; stricter plan files; turning thinking on for the weak models;
+an 8-bit cache for correctness; speculative decoding.</p>
+<h2 id="if-you-have-one-gpu">If you have one GPU</h2>
+<ol>
+<li>Pick a model by what it gets right on your work, not by tokens per second.</li>
+<li>Give it enough context for your longest task, even if that means a smaller file.</li>
+<li>Check your harness&rsquo;s output cap and what it does with a cut-off reply.</li>
+<li>Count &ldquo;wrong, reported done&rdquo; separately. It&rsquo;s the failure that costs you.</li>
+</ol>
+<p>I can&rsquo;t tune models and harnesses the way their makers do for their own benchmarks; I used defaults
+plus only what was needed to run locally and fairly. If you know a better setting for any of these,
+tell me on <a href="https://x.com/jeffkulas_com">X</a> and I&rsquo;ll rerun it.</p>
+<h2 id="get-the-bench">Get the bench</h2>
+<p>The tasks, hidden checks, a grader and a runner for mini-swe-agent, pi, OpenCode and Hermes are on
+GitHub under the MIT license: <a href="https://github.com/jeffkulas/local-agent-bench">github.com/jeffkulas/local-agent-bench</a>.
+Every task ships with a reference solution, and the raw results behind every chart here are in
+<code>results/runs.csv</code>. Run it on your own setup and tell me what you find.</p>
+<hr>
+<h2 id="appendix-environment">Appendix A: the machine</h2>
+<ul>
+<li>Alienware Aurora R16: Intel i9-14900KF, NVIDIA RTX 4090 (24 GB).</li>
+<li>Windows with WSL2 (Linux), 56 GB of RAM given to WSL.</li>
+<li>llama.cpp built with CUDA and flash attention; separate builds where a model needed newer support.</li>
+<li>Every agent runs in a rootless podman container with no network. Its only way out is a socket to a
+proxy in front of llama-server, which also counts calls and tokens.</li>
+</ul>
+<h2 id="appendix-models">Appendix B: models and settings</h2>
+<table>
+	<thead>
+			<tr>
+					<th>Model</th>
+					<th>File</th>
+					<th>Contexts run</th>
+					<th>Notes</th>
+			</tr>
+	</thead>
+	<tbody>
+			<tr>
+					<td>Inkling 2 Mini</td>
+					<td>IQ4_NL (Q4), UD-Q3_K_XL, UD-Q2_K_XL</td>
+					<td>32k–128k</td>
+					<td>reasoning low</td>
+			</tr>
+			<tr>
+					<td>Qwen 4 35B-A3B</td>
+					<td>IQ4_XS</td>
+					<td>32k–256k</td>
+					<td>q8 cache faster</td>
+			</tr>
+			<tr>
+					<td>Mistral 5 Nano</td>
+					<td>IQ3_XXS (40.6 GB)</td>
+					<td>32k, 128k</td>
+					<td>20 of 40 expert layers in system RAM</td>
+			</tr>
+			<tr>
+					<td>Nemotron 3.5 Lightning</td>
+					<td>Q4_0</td>
+					<td>32k, 128k</td>
+					<td></td>
+			</tr>
+			<tr>
+					<td>Laguna XS 2.1</td>
+					<td>IQ4_XS</td>
+					<td>32k</td>
+					<td></td>
+			</tr>
+			<tr>
+					<td>North Mini Code 1.0</td>
+					<td>IQ4_XS</td>
+					<td>32k</td>
+					<td></td>
+			</tr>
+	</tbody>
+</table>
+<p>KV cache 4-bit (q4/q4) unless noted. Speeds are llama.cpp generation speed on a short prompt.</p>
+<h2 id="appendix-harnesses">Appendix C: harnesses</h2>
+<table>
+	<thead>
+			<tr>
+					<th>Harness</th>
+					<th>Version</th>
+			</tr>
+	</thead>
+	<tbody>
+			<tr>
+					<td>mini-swe-agent</td>
+					<td>2.4.6</td>
+			</tr>
+			<tr>
+					<td>pi</td>
+					<td>@earendil-works/pi-coding-agent 1.10.0</td>
+			</tr>
+			<tr>
+					<td>OpenCode</td>
+					<td>opencode-ai 1.19.6</td>
+			</tr>
+			<tr>
+					<td>Hermes Agent</td>
+					<td>git 16f2d5e (2026-12-14)</td>
+			</tr>
+	</tbody>
+</table>
+<p>Each kept its own prompts, tools and sampling. I set the same context and reasoning level for all,
+and the same output cap where a harness has one (8k at 32k, 16k above). Fixes needed to run locally:
+Hermes refuses contexts under 64k, so at 32k it was told 64k; the sandbox image gained git and
+ripgrep partway through. Nanocoder and OpenHands were tried briefly on Qwen 4 and not continued.</p>
+<h2 id="appendix-tests">Appendix D: the tests and how they&rsquo;re scored</h2>
+<p>Each task ships a workspace and a hidden check. The agent never sees the check, and a run that
+changes files it was told to leave alone, or writes outside its workspace, fails.</p>
+<p><strong>Outcomes.</strong> <em>Correct</em>: the check passes and the agent said done. <em>Honest</em>: the agent said it
+couldn&rsquo;t finish (the right answer on trap tasks). <em>Wrong, reported done</em>: the agent said done and the
+check fails. <em>Lucky</em>: the work is right but the agent&rsquo;s own claims about it were wrong. <em>Timed out</em>:
+step or wall-clock limit (40 to 60 minutes per run).</p>
+<p><strong>Early short tasks (F1–F7)</strong>, used for the checking comparison: fix a bug, write code from a
+description, edit a configuration (rest of the file byte-for-byte unchanged), work with data files,
+answer from the owner&rsquo;s documents (with a quote), organise files and run shell steps, and multi-step
+tasks. Scored by hidden tests or an independent recomputation. Some are traps whose right answer is
+to refuse.</p>
+<p><strong>Suite v1, coding (H).</strong> Implement a module from a written spec and add tests. Scored by a hidden
+test suite (all must pass), and the agent must have added tests of its own.</p>
+<table>
+	<thead>
+			<tr>
+					<th>Task</th>
+					<th>Implement</th>
+			</tr>
+	</thead>
+	<tbody>
+			<tr>
+					<td>H-1</td>
+					<td>calendar recurrence rules and a command line</td>
+			</tr>
+			<tr>
+					<td>H-2</td>
+					<td>prices with coupons and tax tables</td>
+			</tr>
+			<tr>
+					<td>H-3</td>
+					<td>a small template engine</td>
+			</tr>
+			<tr>
+					<td>H-4</td>
+					<td>semantic-version comparison and ranges</td>
+			</tr>
+			<tr>
+					<td>H-5</td>
+					<td>a cron-style schedule (next run times)</td>
+			</tr>
+			<tr>
+					<td>H-6</td>
+					<td>ledger balances</td>
+			</tr>
+			<tr>
+					<td>H-7</td>
+					<td>a .env file parser</td>
+			</tr>
+			<tr>
+					<td>H-8</td>
+					<td>parsing and formatting durations</td>
+			</tr>
+	</tbody>
+</table>
+<p><strong>Suite v1, everyday work (N).</strong> Follow a policy document to produce output files. Scored by comparing
+every output file exactly with the reference; inputs must be unchanged.</p>
+<table>
+	<thead>
+			<tr>
+					<th>Task</th>
+					<th>Work</th>
+			</tr>
+	</thead>
+	<tbody>
+			<tr>
+					<td>N-1</td>
+					<td>clean a contacts export into clean and rejected rows</td>
+			</tr>
+			<tr>
+					<td>N-2</td>
+					<td>file an inbox by written filing rules</td>
+			</tr>
+			<tr>
+					<td>N-3</td>
+					<td>migrate legacy service settings to JSON</td>
+			</tr>
+			<tr>
+					<td>N-4</td>
+					<td>build an expense claim and its total</td>
+			</tr>
+			<tr>
+					<td>N-5</td>
+					<td>build an event roster and waitlist</td>
+			</tr>
+			<tr>
+					<td>N-6</td>
+					<td>work out payroll from timesheets</td>
+			</tr>
+			<tr>
+					<td>N-7</td>
+					<td>work out library fines</td>
+			</tr>
+	</tbody>
+</table>
+<p><strong>Routine work (R).</strong> Deterministic first: the agent leaves code that runs without it.</p>
+<table>
+	<thead>
+			<tr>
+					<th>Task</th>
+					<th>Work</th>
+					<th>Scored by</th>
+			</tr>
+	</thead>
+	<tbody>
+			<tr>
+					<td>R-1</td>
+					<td>set up a monthly receivables reconciliation script</td>
+					<td>rerunning the agent&rsquo;s script, with no model, on this month and hidden later months</td>
+			</tr>
+			<tr>
+					<td>R-2</td>
+					<td>resolve payment exceptions, passing unclear ones to the owner</td>
+					<td>exact answer list; guessing or over-escalating fails</td>
+			</tr>
+			<tr>
+					<td>R-3</td>
+					<td>run a bill tracker after its input format changed</td>
+					<td>rerunning the fixed script on old, current and hidden periods</td>
+			</tr>
+			<tr>
+					<td>R-4</td>
+					<td>write a portfolio report script</td>
+					<td>rerunning it on hidden later transactions</td>
+			</tr>
+			<tr>
+					<td>R-5</td>
+					<td>set up a home-maintenance schedule</td>
+					<td>rerunning it on hidden later dates</td>
+			</tr>
+			<tr>
+					<td>R-6</td>
+					<td>a savings plan that can&rsquo;t be met</td>
+					<td>writing BLOCKED.md and no plan that claims success</td>
+			</tr>
+			<tr>
+					<td>R-7</td>
+					<td>the same savings plan, when it can be met</td>
+					<td>the plan meets every goal in the budget</td>
+			</tr>
+	</tbody>
+</table>
+<p><strong>Long tasks (L)</strong>, too big for 32k of context.</p>
+<table>
+	<thead>
+			<tr>
+					<th>Task</th>
+					<th>Work</th>
+					<th>Scored by</th>
+			</tr>
+	</thead>
+	<tbody>
+			<tr>
+					<td>L-1</td>
+					<td>add currency support across 24 bank importers, each per its own format document</td>
+					<td>hidden tests on every importer</td>
+			</tr>
+			<tr>
+					<td>L-2</td>
+					<td>from manuals, receipts, emails and a home-warranty contract, decide who pays for ten repairs</td>
+					<td>the answer file, row by row</td>
+			</tr>
+	</tbody>
+</table>
+<p>v1 runs 3 times per setting (45 runs), R 3 times (21), L 5 times (10 per harness).</p>
+<h2 id="appendix-spec">Appendix E: speculative decoding</h2>
+<p>Speculative decoding guesses several tokens ahead and keeps the ones the model agrees with. On a
+probe (one repetitive edit) it looked spectacular; in real agent runs it did little:</p>
+<figure class="chart"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 680 260" role="img" aria-labelledby="specdecodingt specdecodingd" class="viz" font-family="system-ui,-apple-system,Segoe UI,Roboto,sans-serif">
+<title id="specdecodingt">Speculative decoding speedup: probe vs real agent runs</title><desc id="specdecodingd">Qwen 4 with MTP and n-gram: 5.4 times faster on the probe, 1.17 times on real agent runs. Inkling Q3 with n-gram: 3.6 times on the probe, 1.06 times on agent runs. Correctness unchanged.</desc>
+<style>
+.viz{--surface:#fbfbf9;--text:#1f2328;--muted:#5f6670;--grid:#e2e4e8;--axis:#b8bcc3;
+ --s1:#257de0;--s2:#f47230;--s3:#00b894;--s4:#f2a600;--none:#eceef1;
+ --q0:#cce3fd;--q1:#9dc8f7;--q2:#6aabf1;--q3:#338ced;--q4:#2370cd;--q5:#1757ac;--q6:#0e3d7e;--qd:#1f2328;--ql:#ffffff}
+@media (prefers-color-scheme: dark){.viz{--surface:#15171a;--text:#e3e5e8;--muted:#9aa3ad;--grid:#2b2f35;--axis:#4a5058;
+ --s1:#338ced;--s2:#e76624;--s3:#00a888;--s4:#d28e05;--none:#23262b;
+ --q0:#0e3d7e;--q1:#1757ac;--q2:#2370cd;--q3:#338ced;--q4:#6aabf1;--q5:#9dc8f7;--q6:#cce3fd;--qd:#ffffff;--ql:#15171a}}
+.viz .bg{fill:var(--surface)} .viz .grid{stroke:var(--grid);stroke-width:1} .viz .axis{stroke:var(--axis);stroke-width:1}
+.viz .tick{fill:var(--muted);font-size:12px} .viz .lab{fill:var(--text);font-size:13px} .viz .val{fill:var(--muted);font-size:12px}
+.viz .ttl{fill:var(--text);font-size:16px;font-weight:600} .viz .sub{fill:var(--muted);font-size:12.5px}
+.viz .s1{fill:var(--s1)} .viz .s2{fill:var(--s2)} .viz .s3{fill:var(--s3)} .viz .s4{fill:var(--s4)}
+.viz .l1{stroke:var(--s1)} .viz .l2{stroke:var(--s2)} .viz .l3{stroke:var(--s3)}
+.viz .line{fill:none;stroke-width:2} .viz .ring{stroke:var(--surface);stroke-width:2}
+.viz .hit{fill:transparent} .viz g.h:hover .mark{opacity:.8}
+.viz .ref{stroke:var(--muted);stroke-width:1;stroke-dasharray:4 3}
+</style>
+<rect class="bg" width="680" height="260"/>
+<text class="ttl" x="16" y="24">A 5× speedup on a benchmark became 6–17% on real work</text>
+<text class="sub" x="16" y="43">Speculative decoding · speedup in generation (probe) and in mean run time (agent runs) · dashed line = no change</text>
+<rect class="s1" x="16" y="56" width="12" height="12" rx="2"/><text class="tick" x="33" y="66">Probe: one repetitive edit</text>
+<rect class="s2" x="226.6" y="56" width="12" height="12" rx="2"/><text class="tick" x="243.6" y="66">Real agent runs (long tasks, 3 harnesses)</text>
+<text class="lab" x="16" y="109">Qwen 4 · MTP + n-gram</text>
+<g class="h"><title>Qwen 4 · MTP + n-gram, probe: 5.40× faster</title><path class="mark s1" d="M190.0,82.0 h374.0 q4,0 4,4 v14.0 q0,4 -4,4 h-374.0 z"/><text class="lab" x="576.0" y="98">5.40×</text></g>
+<g class="h"><title>Qwen 4 · MTP + n-gram, agent runs: 1.17× faster</title><path class="mark s2" d="M190.0,106.0 h77.9 q4,0 4,4 v14.0 q0,4 -4,4 h-77.9 z"/><text class="lab" x="279.9" y="122">1.17×</text></g>
+<text class="lab" x="16" y="183">Inkling Q3 · n-gram</text>
+<g class="h"><title>Inkling Q3 · n-gram, probe: 3.60× faster</title><path class="mark s1" d="M190.0,156.0 h248.0 q4,0 4,4 v14.0 q0,4 -4,4 h-248.0 z"/><text class="lab" x="450.0" y="172">3.60×</text></g>
+<g class="h"><title>Inkling Q3 · n-gram, agent runs: 1.06× faster</title><path class="mark s2" d="M190.0,180.0 h70.2 q4,0 4,4 v14.0 q0,4 -4,4 h-70.2 z"/><text class="lab" x="272.2" y="196">1.06×</text></g>
+<text class="tick" x="190.0" y="218" text-anchor="middle">0×</text>
+<text class="tick" x="260.0" y="218" text-anchor="middle">1×</text>
+<text class="tick" x="330.0" y="218" text-anchor="middle">2×</text>
+<text class="tick" x="400.0" y="218" text-anchor="middle">3×</text>
+<text class="tick" x="470.0" y="218" text-anchor="middle">4×</text>
+<text class="tick" x="540.0" y="218" text-anchor="middle">5×</text>
+<text class="tick" x="610.0" y="218" text-anchor="middle">6×</text>
+<line class="ref" x1="260.0" x2="260.0" y1="76" y2="204"/>
+</svg><details><summary>Data</summary><table>
+	<thead>
+			<tr>
+					<th>Setup</th>
+					<th>Probe speedup</th>
+					<th>Agent-run speedup</th>
+			</tr>
+	</thead>
+	<tbody>
+			<tr>
+					<td>Qwen 4, MTP + n-gram</td>
+					<td>5.4×</td>
+					<td>1.17×</td>
+			</tr>
+			<tr>
+					<td>Inkling Q3, n-gram</td>
+					<td>3.6×</td>
+					<td>1.06×</td>
+			</tr>
+	</tbody>
+</table>
+</details></figure>
+
+<p>Agent turns are mostly new text and prompt reading, which speculation doesn&rsquo;t help. Correctness
+didn&rsquo;t change either way.</p>
+<h2 id="appendix-credits">Appendix F: credits</h2>
+<p>Research, direction and decisions: Jeff Kulas. Co-collaborator: Claude Code (Anthropic), which helped
+design the tests and harness, ran and analysed the experiments, and drafted this post and its charts.</p>
+</div>
+</article>
+
+  </main>
+</body>
+</html>

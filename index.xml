@@ -10,9 +10,16 @@
 		
 		
 		
-			<lastBuildDate>Wed, 16 Dec 2026 00:07:25 -0500</lastBuildDate>
+			<lastBuildDate>Tue, 22 Dec 2026 12:00:00 -0500</lastBuildDate>
 		
 			<atom:link href="https://jeffkulas.com/index.xml" rel="self" type="application/rss+xml" />
+			<item>
+				<title>Optimizing Local AI For Correctness</title>
+				<link>https://jeffkulas.com/posts/optimizing-local-ai-for-correctness/</link>
+				<pubDate>Tue, 22 Dec 2026 12:00:00 -0500</pubDate>
+				<guid>https://jeffkulas.com/posts/optimizing-local-ai-for-correctness/</guid>
+				<description>&lt;p&gt;When I started trying local models as agents, the thing that bothered me most wasn&amp;rsquo;t speed. It was&#xA;being told a task was done, or that the code worked, when it wasn&amp;rsquo;t and it didn&amp;rsquo;t. A wrong answer&#xA;I can catch. A confident &amp;ldquo;done&amp;rdquo; on broken work is what costs time.&lt;/p&gt;&#xA;&lt;p&gt;So I set out to measure that. If you give a local model on one consumer GPU real work, how often does&#xA;it get the work &lt;strong&gt;right&lt;/strong&gt;, and what, of the things you control, moves that number?&lt;/p&gt;</description>
+			</item>
 			<item>
 				<title>2026 Organic Growth</title>
 				<link>https://jeffkulas.com/posts/2026-growth/</link>
